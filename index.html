@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Island replenishment simulator</title>
+<style>
+/* Layout: brown title band, then inputs on the left and the answer on the right
+   (three option cards, then one stock chart). Single light look. */
+:root {
+  color-scheme: light;
+  --bg: #FDFCFA;
+  --ink: #1A1A1A;
+  --ink-2: #262626;
+  --muted: #6F665C;
+  --brown: #63513D;
+  --brown-dark: #3D3027;
+  --card: #F3F0EB;
+  --line: #E1DBD1;
+  --orange: #D9590F;
+  --orange-soft: #FBEEE5;
+  --white: #FFFFFF;
+  /* chart series */
+  --s-direct: #3D3027;
+  --s-weekly: #2F7F86;
+  --s-fort: #A98F6E;
+  /* cost breakdown tones */
+  --c-freight: #63513D;
+  --c-carry: #A08B72;
+  --c-write: #CDBFAC;
+  --c-lost: #E8A97F;
+  --font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--ink);
+  font-family: var(--font); font-size: 15px; line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+.wrap {
+  max-width: 1240px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+header.band { background: var(--brown-dark); color: #FDFCFA; }
+header.band .wrap {
+  padding-block: 18px;
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 24px;
+}
+header.band h1 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -0.01em; }
+header.band p { margin: 0; font-size: 13px; color: #D9CFC2; }
+
+main.wrap {
+  padding-block: 24px 40px;
+  display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 28px; align-items: start;
+}
+@media (max-width: 900px) { main.wrap { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- inputs ---------- */
+.panel {
+  background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+  padding: 18px; display: flex; flex-direction: column; gap: 18px;
+}
+.panel h2, .results h2 {
+  margin: 0; font-size: 12px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; color: var(--brown);
+}
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.field .top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.field label { font-size: 14px; color: var(--ink-2); }
+.field output { font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.field.big label { font-weight: 650; font-size: 15px; }
+.field.big output { font-size: 22px; letter-spacing: -0.01em; }
+input[type=range] { width: 100%; margin: 0; accent-color: var(--brown); height: 22px; cursor: pointer; }
+.presets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+button { font: inherit; cursor: pointer; }
+.presets button {
+  background: var(--white); border: 1px solid var(--line); border-radius: 8px; padding: 7px 4px;
+  color: var(--ink-2); display: flex; flex-direction: column; align-items: center; line-height: 1.25;
+}
+.presets button b { font-weight: 650; font-size: 14px; }
+.presets button span { font-size: 12px; color: var(--muted); }
+.presets button:hover { border-color: var(--brown); }
+.presets button[aria-pressed=true] { border-color: var(--brown-dark); background: var(--brown-dark); color: #fff; }
+.presets button[aria-pressed=true] span { color: #D9CFC2; }
+.divider { height: 1px; background: var(--line); }
+.assume-head { display: flex; justify-content: space-between; align-items: baseline; }
+.link { background: none; border: 0; padding: 0; color: var(--brown); font-size: 13px; text-decoration: underline; text-underline-offset: 2px; }
+.run {
+  background: var(--brown-dark); color: #fff; border: 0; border-radius: 8px; padding: 12px 14px;
+  font-weight: 650; font-size: 15px; position: relative; overflow: hidden;
+}
+.run:hover { background: #2E241D; }
+.run.attn { background: var(--orange); }
+.run.attn:hover { background: #BF4C0A; }
+.run .bar { position: absolute; left: 0; bottom: 0; height: 4px; width: 0; background: var(--orange); }
+.run.attn .bar { background: #fff; }
+.run-note { font-size: 12.5px; color: var(--muted); margin: -10px 0 0; min-height: 18px; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+
+/* ---------- results ---------- */
+.results { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.verdict { margin: 0; font-size: 21px; font-weight: 650; letter-spacing: -0.01em; line-height: 1.3; text-wrap: balance; }
+.verdict small { display: block; font-size: 14px; font-weight: 400; color: var(--muted); letter-spacing: 0; margin-top: 4px; }
+.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; padding-top: 4px; }
+@media (max-width: 680px) { .cards { grid-template-columns: minmax(0, 1fr); gap: 18px; } }
+.card {
+  background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 16px 14px;
+  display: flex; flex-direction: column; gap: 12px; min-width: 0; transition: opacity .15s;
+}
+.card.best { background: var(--white); border: 2px solid var(--orange); padding: 15px 15px 13px; }
+.card { position: relative; }
+.card .name { display: flex; }
+.card .name h3 { margin: 0; font-size: 15px; font-weight: 650; }
+.tag { position: absolute; top: -11px; right: 14px; background: var(--orange); color: #fff; font-size: 11.5px; font-weight: 650; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+.total { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.total b { font-size: 42px; font-weight: 700; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+.card.best .total b { color: var(--orange); }
+.total span { font-size: 13px; color: var(--muted); }
+.stats { margin: 0; align-items: end; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+.stats div { min-width: 0; }
+.stats dt { font-size: 12px; color: var(--muted); }
+.stats dd { margin: 0; font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.stack { height: 10px; border-radius: 3px; background: transparent; display: flex; overflow: hidden; }
+.stack i { display: block; height: 100%; }
+.split { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; font-size: 13px; }
+.split dt { color: var(--ink-2); display: flex; align-items: center; gap: 7px; }
+.split dt::before { content: ""; width: 9px; height: 9px; border-radius: 2px; background: var(--k); flex: none; }
+.split dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; }
+.stale .cmp-wrap, .stale .why, .stale .chart-box, .stale .verdict { opacity: .4; }
+.why { background: var(--orange-soft); border: 1px solid #F1D3BF; border-radius: 10px; padding: 14px 18px; display: flex; flex-direction: column; gap: 8px; transition: opacity .15s; }
+.why p { margin: 0; font-size: 15px; color: var(--ink-2); max-width: 95ch; }
+.cmp-wrap { overflow-x: auto; transition: opacity .15s; padding-top: 12px; }
+.cmp { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 15px; font-variant-numeric: tabular-nums; }
+.cmp th, .cmp td { padding: 9px 14px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+.cmp th[scope=row] { text-align: left; font-weight: 400; color: var(--ink-2); white-space: normal; }
+.cmp thead th { position: relative; font-size: 15px; font-weight: 650; background: var(--card); border-top: 1px solid var(--line); padding-top: 14px; padding-bottom: 12px; }
+.cmp thead th:first-child { background: none; border-top: 0; }
+.cmp .win { background: var(--orange-soft); border-left: 2px solid var(--orange); border-right: 2px solid var(--orange); }
+.cmp thead .win { border-top: 2px solid var(--orange); border-radius: 8px 8px 0 0; }
+.cmp tbody tr:last-child .win { border-bottom: 2px solid var(--orange); border-radius: 0 0 8px 8px; }
+.cmp tr.tot td { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; padding-top: 12px; padding-bottom: 12px; }
+.cmp tr.tot th { font-weight: 650; color: var(--ink); }
+.cmp tr.tot .win { color: var(--orange); }
+.cmp tr.group th { font-size: 12px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--brown); padding-top: 16px; border-bottom: 1px solid var(--brown); }
+.cmp td b { font-weight: 700; }
+
+.chart-box { border: 1px solid var(--line); border-radius: 10px; padding: 16px; background: var(--white); transition: opacity .15s; }
+.chart-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 20px; margin-bottom: 8px; }
+.chart-head h3 { margin: 0; font-size: 15px; font-weight: 650; }
+.chart-head h3 small { font-weight: 400; color: var(--muted); font-size: 13px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.legend svg { flex: none; }
+#chart { display: block; width: 100%; height: 260px; }
+#chart text { font-family: var(--font); font-size: 12px; fill: var(--muted); }
+
+.explain { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+.explain .lead { margin: 0; font-size: 15px; color: var(--ink-2); max-width: 90ch; }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 680px) { .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.steps li { background: var(--white); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.steps b { font-size: 14px; font-weight: 650; color: var(--brown-dark); }
+.steps span { font-size: 13px; color: var(--ink-2); }
+.count { margin: 0; font-size: 13.5px; font-weight: 650; color: var(--orange); min-height: 20px; }
+.how { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; font-size: 13.5px; color: var(--ink-2); max-width: 78ch; }
+.how p { margin: 0; }
+.how .fine { color: var(--muted); font-size: 12.5px; }
+@media (prefers-reduced-motion: reduce) { .card, .chart-box { transition: none; } }
+
+/* ---------- tabs, compact table, guide ---------- */
+[hidden] { display: none !important; }
+.tabs { display: flex; gap: 6px; }
+.tabs button { background: transparent; color: #D9CFC2; border: 1px solid #6B5A4B; border-radius: 999px; padding: 6px 16px; font-size: 14px; font-weight: 650; }
+.tabs button:hover { color: #fff; border-color: #D9CFC2; }
+.tabs button[aria-selected=true] { background: #FDFCFA; color: var(--brown-dark); border-color: #FDFCFA; }
+.results { gap: 18px; }
+main.wrap { grid-template-columns: 250px minmax(0, 1fr); gap: 24px; }
+@media (max-width: 900px) { main.wrap { grid-template-columns: minmax(0, 1fr); } }
+.panel { padding: 14px; gap: 10px; }
+.panel h2 { font-size: 11.5px; }
+.field { gap: 2px; }
+.field label, .field output { font-size: 13px; }
+.field.big label { font-size: 13.5px; }
+.field.big output { font-size: 18px; }
+input[type=range] { height: 16px; }
+.presets { gap: 4px; }
+.presets button { padding: 4px 2px; border-radius: 6px; }
+.presets button b { font-size: 13px; }
+.presets button span { font-size: 11.5px; }
+.assume { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 8px 0; }
+.assume summary { cursor: pointer; list-style-position: inside; color: var(--brown); }
+.assume summary h2 { display: inline; }
+.assume summary h2 span { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--muted); }
+.assume-body { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; }
+.assume-body .link { align-self: flex-start; font-size: 12.5px; }
+.run { padding: 9px 12px; font-size: 14px; }
+.run-note { font-size: 12px; margin: -4px 0 0; min-height: 0; }
+.answer { display: flex; flex-direction: column; gap: 4px; }
+.kicker { margin: 0; font-size: 12px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; color: var(--orange); }
+.why { padding: 12px 16px; gap: 6px; }
+.why p { font-size: 14.5px; }
+.verdict { text-wrap: wrap; }
+.why-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 5px; }
+.why-list li { font-size: 14.5px; color: var(--ink-2); padding-left: 16px; position: relative; }
+.why-list li::before { content: ""; position: absolute; left: 0; top: 0.6em; width: 6px; height: 6px; border-radius: 3px; background: var(--orange); }
+.why-list li b { color: var(--ink); }
+.cmp-block { display: flex; flex-direction: column; gap: 4px; max-width: 660px; }
+.cmp-wrap { padding-top: 12px; }
+.cmp { font-size: 14px; }
+.cmp th, .cmp td { padding: 6px 12px; }
+.cmp thead th { font-size: 13.5px; padding-top: 10px; padding-bottom: 8px; }
+.cmp tr.tot td { font-size: 19px; padding-top: 8px; padding-bottom: 8px; letter-spacing: -0.01em; }
+.more { margin-top: 10px; }
+.more summary { cursor: pointer; font-size: 13.5px; color: var(--brown); text-decoration: underline; text-underline-offset: 2px; width: fit-content; }
+.more #breakdown { padding-top: 14px; }
+.chart-cap { margin: 0 0 8px; font-size: 13.5px; color: var(--ink-2); max-width: 95ch; }
+#chart { height: 220px; }
+.fine { margin: 0; color: var(--muted); font-size: 12.5px; }
+.stale .cmp-block { opacity: .4; }
+.allv { padding-block: 24px 48px; display: flex; flex-direction: column; gap: 18px; }
+.all-top { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 24px; align-items: start; }
+@media (max-width: 900px) { .all-top { grid-template-columns: minmax(0, 1fr); } }
+.all-sub { margin: 6px 0 0; font-size: 14.5px; color: var(--ink-2); max-width: 80ch; }
+.all-ctl { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.all-sliders { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; }
+.all-run { display: flex; flex-direction: column; gap: 8px; }
+.all-run .run-note { margin: 0; }
+#allResults { display: flex; flex-direction: column; gap: 10px; max-width: 900px; transition: opacity .15s; }
+#allResults.stale { opacity: .4; }
+.cmp.isl th, .cmp.isl td { padding: 4px 12px; font-size: 13.5px; }
+.cmp.isl thead th { background: var(--card); text-align: right; }
+.cmp.isl thead th:first-child { background: var(--card); border-top: 1px solid var(--line); text-align: left; }
+.cmp.isl .route { text-align: left; }
+.cmp.isl tbody th { color: var(--muted); }
+.cmp.isl td.hit { font-weight: 700; color: var(--ink); background: var(--orange-soft); }
+.pill { display: inline-block; padding: 1px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 650; white-space: nowrap; }
+.pill.direct { background: var(--brown-dark); color: #fff; }
+.pill.hub { background: var(--orange); color: #fff; }
+.pill.even { background: var(--line); color: var(--ink); }
+.guide { padding-block: 28px 48px; display: flex; flex-direction: column; gap: 28px; max-width: 880px; }
+.g-block { display: flex; flex-direction: column; gap: 12px; }
+.g-block h2 { margin: 0; font-size: 19px; font-weight: 650; letter-spacing: -0.01em; color: var(--ink); }
+.g-block p { margin: 0; font-size: 15px; color: var(--ink-2); max-width: 75ch; }
+.steps li { background: var(--card); }
+.howto { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; font-size: 15px; color: var(--ink-2); max-width: 75ch; }
+.mini { border-collapse: collapse; font-size: 14.5px; max-width: 760px; }
+.mini th, .mini td { text-align: left; vertical-align: top; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.mini th { font-weight: 650; color: var(--ink); white-space: nowrap; width: 1%; padding-left: 0; }
+.mini td { color: var(--ink-2); }
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="wrap">
+    <h1>Island replenishment simulator</h1>
+    <nav class="tabs" role="tablist" aria-label="Sections">
+      <button type="button" role="tab" id="tabSim" aria-controls="viewSim" aria-selected="true">Simulator</button>
+      <button type="button" role="tab" id="tabAll" aria-controls="viewAll" aria-selected="false">All 25 islands</button>
+      <button type="button" role="tab" id="tabHow" aria-controls="viewHow" aria-selected="false">How it works</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap" id="viewSim" role="tabpanel" aria-labelledby="tabSim">
+  <section class="panel" aria-label="Inputs">
+    <h2>1. Choose the island</h2>
+    <div class="field big">
+      <div class="top"><label for="sales">Island annual sales</label><output id="salesOut" for="sales">$13M</output></div>
+      <input type="range" id="sales" min="3" max="64" step="1" value="13">
+    </div>
+    <div class="presets" role="group" aria-label="Quick presets">
+      <button type="button" data-preset="41"><b>Large</b><span>$41M</span></button>
+      <button type="button" data-preset="13"><b>Medium</b><span>$13M</span></button>
+      <button type="button" data-preset="5"><b>Small</b><span>$5M</span></button>
+    </div>
+    <details class="assume">
+      <summary><h2>2. Change an assumption <span>(optional)</span></h2></summary>
+      <div class="assume-body">
+    <div class="field">
+      <div class="top"><label for="hub">Hub cost</label><output id="hubOut" for="hub">base</output></div>
+      <input type="range" id="hub" min="-30" max="30" step="5" value="0">
+    </div>
+    <div class="field">
+      <div class="top"><label for="fee">Fee per shipment</label><output id="feeOut" for="fee">$500</output></div>
+      <input type="range" id="fee" min="250" max="1000" step="50" value="500">
+    </div>
+    <div class="field">
+      <div class="top"><label for="vol">Demand volatility</label><output id="volOut" for="vol">×1.0</output></div>
+      <input type="range" id="vol" min="0.5" max="1.5" step="0.1" value="1">
+    </div>
+    <div class="field">
+      <div class="top"><label for="promo">Weeks a promotion starts</label><output id="promoOut" for="promo">6%</output></div>
+      <input type="range" id="promo" min="0" max="12" step="1" value="6">
+    </div>
+      <button type="button" class="link" id="reset">Reset to base</button>
+      </div>
+    </details>
+    <button type="button" class="run" id="run">3. Run simulation<span class="bar" id="bar"></span></button>
+    <p class="run-note" id="runNote" aria-live="polite"></p>
+  </section>
+
+  <section class="results" id="results" aria-label="Results">
+    <div class="answer">
+      <p class="kicker">Recommended route</p>
+      <p class="verdict" id="verdict">&nbsp;</p>
+    </div>
+    <div class="why" id="why"></div>
+    <div class="cmp-block">
+      <h2>The three options side by side</h2>
+      <div class="cmp-wrap" id="cards"></div>
+      <details class="more"><summary>Show what the cost is made of</summary><div id="breakdown"></div></details>
+    </div>
+    <div class="chart-box">
+      <div class="chart-head">
+        <h3>Stock on the island, week by week</h3>
+        <div class="legend">
+          <span><svg width="26" height="8"><line x1="0" y1="4" x2="26" y2="4" stroke="#3D3027" stroke-width="3"/></svg>Direct, monthly</span>
+          <span><svg width="26" height="8"><line x1="0" y1="4" x2="26" y2="4" stroke="#2F7F86" stroke-width="3"/></svg>Hub, weekly</span>
+          <span><svg width="26" height="8"><line x1="0" y1="4" x2="26" y2="4" stroke="#A98F6E" stroke-width="3" stroke-dasharray="6 4"/></svg>Hub, fortnightly</span>
+        </div>
+      </div>
+      <p class="chart-cap"><b>What this shows:</b> how many days of stock sit on the island each week, over one simulated year. Direct arrives in large monthly loads, so stock swings up and down. Hub top-ups keep it low and steady. More stock means more cash tied up and older product.</p>
+      <svg id="chart" role="img" aria-label="Weekly stock on the island for the three options"></svg>
+    </div>
+    <p class="fine" id="fine">Illustrative model with assumed inputs, in US dollars.</p>
+  </section>
+</main>
+
+<section class="wrap allv" id="viewAll" role="tabpanel" aria-labelledby="tabAll" hidden>
+  <div class="all-top">
+    <div class="answer">
+      <p class="kicker">Network result</p>
+      <p class="verdict" id="allVerdict">Press Run to simulate all 25 islands.</p>
+      <p class="all-sub" id="allSub"></p>
+    </div>
+    <div class="all-ctl">
+      <div class="all-sliders"><div class="field"><div class="top"><label for="a_hub">Hub cost</label><output id="a_hubOut"></output></div><input type="range" id="a_hub" min="-30" max="30" step="5" value="0"></div><div class="field"><div class="top"><label for="a_fee">Fee per shipment</label><output id="a_feeOut"></output></div><input type="range" id="a_fee" min="250" max="1000" step="50" value="500"></div><div class="field"><div class="top"><label for="a_vol">Demand volatility</label><output id="a_volOut"></output></div><input type="range" id="a_vol" min="0.5" max="1.5" step="0.1" value="1"></div><div class="field"><div class="top"><label for="a_promo">Weeks a promotion starts</label><output id="a_promoOut"></output></div><input type="range" id="a_promo" min="0" max="12" step="1" value="6"></div></div>
+      <div class="all-run"><button type="button" class="run" id="runAllBtn">Run all 25 islands<span class="bar" id="allBar"></span></button><p class="run-note" id="allNote" aria-live="polite"></p></div>
+    </div>
+  </div>
+  <div id="allResults">
+    <div class="cmp-wrap" id="allTable"></div>
+    <p class="fine">Total cost as a share of sales for each route. The 25 island sizes are assumed, from $3M to $64M a year, adding up to $400M. Each island is simulated 150 times under each route.</p>
+  </div>
+</section>
+
+<section class="wrap guide" id="viewHow" role="tabpanel" aria-labelledby="tabHow" hidden>
+  <div class="g-block">
+    <h2>What the simulator does</h2>
+    <p>It answers one question: <b>for an island of this size, which supply route is best?</b> It compares a monthly direct container from the factory, a weekly top-up from the hub, and a fortnightly top-up from the hub.</p>
+    <p>Nobody knows next year's demand, so the simulator plays out two years of the island's stock 150 times, each with different random demand, and averages the results. This repeat-and-average method is called a Monte Carlo simulation.</p>
+    <ol class="steps">
+      <li><b>1. Create a market</b><span>Random weekly demand, promotions and shipping delays</span></li>
+      <li><b>2. Play it out</b><span>Week by week: stock arrives, sells oldest first, the planner reorders</span></li>
+      <li><b>3. Add up the cost</b><span>Freight, holding stock, write-offs and lost sales</span></li>
+      <li><b>4. Repeat and average</b><span>150 runs per option, the same markets for all three</span></li>
+    </ol>
+    <p class="count" id="count" aria-live="polite"></p>
+  </div>
+  <div class="g-block">
+    <h2>How to run it</h2>
+    <ol class="howto">
+      <li><b>Choose the island.</b> Drag the slider to the island's annual sales, or click Large, Medium or Small.</li>
+      <li><b>Leave the assumptions alone, or change one</b> to test a what-if. Change one at a time so you can see its effect.</li>
+      <li><b>Press Run simulation.</b> The answer appears in about a second. Results turn grey when an input has changed and you need to run again.</li>
+      <li><b>For the whole network, open "All 25 islands".</b> It runs every island at once and shows the recommended route for each, the break-even size and the split between direct and hub.</li>
+    </ol>
+    <table class="mini">
+      <tr><th>Hub cost</th><td>Makes shipping through the hub cheaper or dearer than today.</td></tr>
+      <tr><th>Fee per shipment</th><td>Customs entry and documents, paid every time a shipment lands.</td></tr>
+      <tr><th>Demand volatility</th><td>How much weekly sales swing. Above ×1.0 is a less predictable island.</td></tr>
+      <tr><th>Weeks a promotion starts</th><td>How often a promotion begins. Each one lasts two weeks.</td></tr>
+    </table>
+  </div>
+  <div class="g-block">
+    <h2>How to read the result</h2>
+    <table class="mini">
+      <tr><th>Recommended route</th><td>The option with the lowest total cost, with the reason in plain words.</td></tr>
+      <tr><th>Total cost</th><td>Freight and fees, holding stock, write-offs, and margin lost on sales we could not supply, as a share of sales.</td></tr>
+      <tr><th>Fill rate</th><td>The share of customer demand we supplied.</td></tr>
+      <tr><th>Lead time</th><td>Weeks from placing an order to stock arriving on the island, including the average delay. Shorter means faster reaction to demand.</td></tr>
+      <tr><th>Days of stock</th><td>Average stock for this island: on the island, on the water and at the hub.</td></tr>
+      <tr><th>Shelf life left</th><td>How fresh the product is when it is sold.</td></tr>
+      <tr><th>Write-offs</th><td>Stock that became too old to sell.</td></tr>
+      <tr><th>Stock chart</th><td>One simulated year of stock on the island, to show how steady or bumpy each route is.</td></tr>
+    </table>
+  </div>
+  <div class="g-block">
+    <h2>What it does not cover</h2>
+    <p>It looks at one island at a time. It assumes the hub always has stock. Every input is an assumption for illustration, to be replaced with actual sales, lane rates and sailing schedules.</p>
+  </div>
+</section>
+
+<script id="model">
+/* ------------------------------------------------------------------ model
+   A plain-JavaScript port of simulate.py. No page dependencies. */
+var A = {
+  price: 25.0, cogs: 15.0, margin: 0.35, carry: 0.12,
+  container: 2400, pallet: 120,
+  // products on an island: [number, share of volume, volatility multiplier, promoted?]
+  classes: [[8, 0.60, 1.0, true], [12, 0.30, 1.5, true], [20, 0.10, 2.5, false]],
+  hub_layer: 20,
+  drift_rho: 0.95, drift_sd: 0.05,
+  forecast_alpha: 0.2,
+  shelf_weeks: 52, max_age_sale: 36,
+  factory_age: [4, 16],
+  z: 1.65,
+  promo_start: 0.06, promo_weeks: 2, promo_uplift: 1.5, promo_notice: 3,
+  direct_review: 4, direct_lead: 5,
+  direct_delay: [[0, 0.75], [1, 0.20], [2, 0.05]],
+  hub_lead: 1,
+  hub_delay: [[0, 0.90], [1, 0.10]],
+  hub_stock_weeks: 3.0, hub_inbound_weeks: 2.0,
+  factory_to_hub: 2600.0, hub_inbound_fill: 0.92, hub_handling: 0.30,
+  feeder_per_pallet: 110.0, shipment_fee: 500.0
+};
+var OPTIONS = [
+  { name: "Direct, monthly", lane: "direct", review: 4 },
+  { name: "Hub, weekly", lane: "hub", review: 1 },
+  { name: "Hub, fortnightly", lane: "hub", review: 2 }
+];
+var WARMUP = 52, YEARS = 2, T = WARMUP + 52 * YEARS;
+
+function directRate(salesM) { return 4000 + 3000 * Math.exp(-salesM / 12); }
+function demandCv(salesM) { return 0.20 + 0.40 * Math.exp(-salesM / 15); }
+
+// seeded random numbers: mulberry32, with Box-Muller for normal draws
+function makeRng(seed) {
+  var s = (Math.imul(seed | 0, 0x9E3779B1) ^ 0x85EBCA6B) | 0, spare = null;
+  function u() {
+    s = (s + 0x6D2B79F5) | 0;
+    var t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  function normal() {
+    if (spare !== null) { var v = spare; spare = null; return v; }
+    var a = 0; while (a === 0) a = u();
+    var b = u(), r = Math.sqrt(-2 * Math.log(a));
+    spare = r * Math.sin(2 * Math.PI * b);
+    return r * Math.cos(2 * Math.PI * b);
+  }
+  return { random: u, normal: normal };
+}
+function draw(rng, table) {
+  var r = rng.random(), acc = 0;
+  for (var i = 0; i < table.length; i++) { acc += table[i][1]; if (r < acc) return table[i][0]; }
+  return table[table.length - 1][0];
+}
+
+// p = { salesM, hubMult, fee, cvMult, promoStart }
+function defaults(salesM) { return { salesM: salesM, hubMult: 1, fee: A.shipment_fee, cvMult: 1, promoStart: A.promo_start }; }
+
+// One run's market: demand drift, promotions and weekly noise. Shared by all three options.
+function makeMarket(p, seed) {
+  var a = A, rng = makeRng(seed), t, k;
+  var muIsland = p.salesM * 1e6 / a.price / 52;
+  var cvIsland = demandCv(p.salesM) * p.cvMult;
+  var classes = a.classes.map(function (c) { return { n: c[0], mu: muIsland * c[1] / c[0], cv: cvIsland * c[2], promoted: c[3] }; });
+  var level = new Float64Array(T), x = 0;
+  for (t = 0; t < T; t++) { var e = rng.normal() * a.drift_sd; x = t === 0 ? 0 : a.drift_rho * x + e; level[t] = Math.exp(x); }
+  var promo = new Uint8Array(T + 16);
+  t = 0;
+  while (t < T) {
+    if (rng.random() < p.promoStart) { for (k = 0; k < a.promo_weeks; k++) promo[t + k] = 1; t += a.promo_weeks; }
+    else t += 1;
+  }
+  var noise = classes.map(function (c) {
+    var s2 = Math.log(1 + c.cv * c.cv), m = -0.5 * s2, sd = Math.sqrt(s2), out = new Float64Array(T);
+    for (var i = 0; i < T; i++) out[i] = Math.exp(m + sd * rng.normal());
+    return out;
+  });
+  return { classes: classes, level: level, promo: promo, noise: noise, muIsland: muIsland };
+}
+
+function newTotals() { return { demand: 0, sold: 0, written: 0, shipped: 0, ships: 0, containers: 0, stock: 0, transit: 0, age: 0, runs: 0 }; }
+
+// One run of one option, added into tot. If trace is an array, weekly island stock (cases) is pushed to it.
+function simRun(mkt, lane, review, seed2, tot, trace) {
+  var a = A, direct = lane === "direct";
+  var lead = direct ? a.direct_lead : a.hub_lead;
+  var delays = direct ? a.direct_delay : a.hub_delay;
+  var lot = direct ? a.pallet : a.hub_layer;
+  var horizon = review + lead;
+  var ageOff = direct ? 0 : a.hub_inbound_weeks + a.hub_stock_weeks;
+  var classes = mkt.classes, promo = mkt.promo;
+  var rng2 = makeRng(seed2);                                   // option-specific draws
+  var state = classes.map(function (c) { return { stock: [[-10.0, 2 * c.mu]], onHand: 2 * c.mu, pipe: [], fc: c.mu }; });
+  for (var t = 0; t < T; t++) {
+    var live = t >= WARMUP, orderCases = 0, islandStock = 0;
+    var delay = t % review === 0 ? draw(rng2, delays) : 0;
+    var made = t - (a.factory_age[0] + (a.factory_age[1] - a.factory_age[0]) * rng2.random()) - ageOff;
+    for (var k = 0; k < classes.length; k++) {
+      var c = classes[k], st = state[k], i, q;
+      if (st.pipe.length) {                                    // arrivals
+        var keep = [];
+        for (i = 0; i < st.pipe.length; i++) {
+          var x = st.pipe[i];
+          if (x[0] <= t) { st.stock.push([x[1], x[2]]); st.onHand += x[2]; } else keep.push(x);
+        }
+        st.pipe = keep;
+      }
+      while (st.stock.length && t - st.stock[0][0] > a.max_age_sale) {   // too old to sell
+        q = st.stock.shift()[1]; st.onHand -= q;
+        if (live) tot.written += q * c.n;
+      }
+      var up = (c.promoted && promo[t]) ? a.promo_uplift : 1.0;
+      var d = c.mu * mkt.level[t] * mkt.noise[k][t] * up;
+      var need = d, sold = 0;
+      while (need > 1e-9 && st.stock.length) {                 // oldest first
+        var head = st.stock[0], take = Math.min(head[1], need);
+        if (live) tot.age += take * (t - head[0]) * c.n;
+        sold += take; need -= take; st.onHand -= take;
+        if (take >= head[1] - 1e-9) st.stock.shift(); else head[1] -= take;
+      }
+      var inTransit = 0;
+      for (i = 0; i < st.pipe.length; i++) inTransit += st.pipe[i][2];
+      if (live) {
+        tot.demand += d * c.n; tot.sold += sold * c.n;
+        tot.stock += st.onHand * c.n; tot.transit += inTransit * c.n;
+      }
+      islandStock += st.onHand * c.n;
+      st.fc += a.forecast_alpha * (d / up - st.fc);            // planner's forecast
+      if (t % review === 0) {
+        var known = 0;                                         // promotions are only known inside the notice window
+        for (var j = 1; j <= horizon; j++) known += (c.promoted && promo[t + j] && j <= a.promo_notice) ? a.promo_uplift : 1.0;
+        var target = st.fc * known + a.z * c.cv * st.fc * Math.sqrt(horizon);
+        q = target - st.onHand - inTransit;
+        if (q > 0) {
+          q = Math.ceil(q / lot) * lot;
+          st.pipe.push([t + lead + delay, made, q]);
+          orderCases += q * c.n;
+        }
+      }
+    }
+    if (trace) trace.push(islandStock);
+    if (orderCases > 0 && live) {
+      tot.shipped += orderCases; tot.ships += 1;
+      tot.containers += Math.ceil(orderCases / a.container);
+    }
+  }
+  tot.runs += 1;
+}
+
+function summarise(tot, p, lane) {
+  var a = A, runs = tot.runs, weeks = runs * 52 * YEARS;
+  var sold = tot.sold, lost = tot.demand - sold, freight, extraStock;
+  if (lane === "direct") {
+    freight = tot.containers * directRate(p.salesM);           // pay for whole containers
+    extraStock = 0;
+  } else {
+    var perCase = (a.factory_to_hub / a.container / a.hub_inbound_fill + a.hub_handling + a.feeder_per_pallet / a.pallet) * p.hubMult;
+    freight = tot.shipped * perCase;
+    extraStock = (a.hub_stock_weeks + a.hub_inbound_weeks) * tot.demand / weeks;
+  }
+  var fees = tot.ships * p.fee;
+  var avgStock = tot.stock / weeks + tot.transit / weeks + extraStock;
+  var carrying = avgStock * a.cogs * a.carry * YEARS * runs;
+  var writeoff = tot.written * a.cogs;
+  var lostMargin = lost * a.price * a.margin;
+  var sales = sold * a.price;
+  return {
+    freight: 100 * (freight + fees) / sales,
+    carrying: 100 * carrying / sales,
+    writeoff: 100 * writeoff / sales,
+    lostMargin: 100 * lostMargin / sales,
+    total: 100 * (freight + fees + carrying + writeoff + lostMargin) / sales,
+    fill: 100 * sold / tot.demand,
+    stockDays: avgStock / (tot.demand / weeks) * 7,
+    shelfLeft: 100 * (1 - tot.age / sold / a.shelf_weeks)
+  };
+}
+
+// Whole experiment in one call (used on first load and for checking the port).
+function runAll(p, runs, seed) {
+  var tots = OPTIONS.map(newTotals), traces = OPTIONS.map(function () { return []; }), mu = 0;
+  for (var r = 0; r < runs; r++) mu = runOnce(p, seed, r, tots, traces);
+  return finish(p, tots, traces, mu);
+}
+function runOnce(p, seed, r, tots, traces) {
+  var mkt = makeMarket(p, seed + r);                           // same market for every option
+  for (var o = 0; o < OPTIONS.length; o++)
+    simRun(mkt, OPTIONS[o].lane, OPTIONS[o].review, 10000000 + seed + r, tots[o], r === 0 ? traces[o] : null);
+  return mkt.muIsland;
+}
+function finish(p, tots, traces, muIsland) {
+  return {
+    results: OPTIONS.map(function (o, i) { return summarise(tots[i], p, o.lane); }),
+    // sample year: first measured year of the first run, as days of average sales
+    traces: traces.map(function (tr) { return tr.slice(WARMUP, WARMUP + 52).map(function (v) { return v / muIsland * 7; }); })
+  };
+}
+if (typeof module !== "undefined") module.exports = { A: A, OPTIONS: OPTIONS, defaults: defaults, runAll: runAll };
+</script>
+
+<script>
+/* ------------------------------------------------------------------ page */
+(function () {
+  var RUNS = 150, BATCH = 3, SEED = 2026;
+  var $ = function (id) { return document.getElementById(id); };
+  var el = { sales: $("sales"), hub: $("hub"), fee: $("fee"), vol: $("vol"), promo: $("promo") };
+  var runBtn = $("run"), bar = $("bar"), note = $("runNote"), resultsEl = $("results");
+  var job = 0, last = null, t0 = performance.now();
+
+  function inputs() {
+    return { salesM: +el.sales.value, hubMult: 1 + (+el.hub.value) / 100, fee: +el.fee.value, cvMult: +el.vol.value, promoStart: (+el.promo.value) / 100 };
+  }
+  function labels() {
+    var h = +el.hub.value;
+    $("salesOut").textContent = "$" + el.sales.value + "M";
+    $("hubOut").textContent = h === 0 ? "base" : (h > 0 ? "+" : "−") + Math.abs(h) + "%";
+    $("feeOut").textContent = "$" + (+el.fee.value).toLocaleString("en-US");
+    $("volOut").textContent = "×" + (+el.vol.value).toFixed(1);
+    $("promoOut").textContent = el.promo.value + "%";
+    var changed = h !== 0 || +el.fee.value !== 500 || +el.vol.value !== 1 || +el.promo.value !== 6;
+    document.querySelector(".assume summary span").textContent = changed ? "(changed)" : "(optional)";
+    var s = el.sales.value;
+    document.querySelectorAll(".presets button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.preset === s ? "true" : "false"); });
+  }
+  function stale() {
+    labels();
+    resultsEl.classList.add("stale"); runBtn.classList.add("attn");
+    note.textContent = "Inputs changed. Run again to update.";
+  }
+  Object.keys(el).forEach(function (k) { el[k].addEventListener("input", stale); });
+  document.querySelectorAll(".presets button").forEach(function (b) {
+    b.addEventListener("click", function () { el.sales.value = b.dataset.preset; labels(); run(); });
+  });
+  $("reset").addEventListener("click", function () {
+    el.hub.value = 0; el.fee.value = 500; el.vol.value = 1; el.promo.value = 6; labels(); run();
+  });
+  runBtn.addEventListener("click", run);
+
+  function run() {
+    var my = ++job, p = inputs(), r = 0, mu = 0; t0 = performance.now();
+    var tots = OPTIONS.map(newTotals), traces = OPTIONS.map(function () { return []; });
+    runBtn.classList.remove("attn");
+    note.textContent = "Running " + RUNS + " two-year runs…";
+    (function step() {
+      if (my !== job) return;
+      for (var b = 0; b < BATCH && r < RUNS; b++) { mu = runOnce(p, SEED, r, tots, traces); r++; }
+      bar.style.width = (100 * r / RUNS) + "%";
+      if (r < RUNS) { setTimeout(step, 12); return; }
+      show(p, finish(p, tots, traces, mu));
+      setTimeout(function () { if (my === job) bar.style.width = "0"; }, 250);
+    })();
+  }
+
+  function f1(v) { return v.toFixed(1); }
+  function show(p, out) {
+    last = out;
+    var res = out.results, best = Math.min.apply(null, res.map(function (r) { return r.total; }));
+    var winners = res.map(function (r) { return r.total - best < 0.1; });
+    var nWin = winners.filter(Boolean).length;
+    function cls(i) { return winners[i] ? ' class="win"' : ""; }
+    function row(label, vals, fmt, extra) {
+      return '<tr' + (extra ? ' class="' + extra + '"' : "") + '><th scope="row">' + label + "</th>" +
+        vals.map(function (v, i) { return "<td" + cls(i) + ">" + fmt(v) + "</td>"; }).join("") + "</tr>";
+    }
+    function head() {
+      return '<thead><tr><th></th>' + OPTIONS.map(function (o, i) {
+        return '<th scope="col"' + cls(i) + ">" + o.name + (winners[i] ? '<span class="tag">' + (nWin > 1 ? "Best, tied" : "Best") + "</span>" : "") + "</th>";
+      }).join("") + "</tr></thead>";
+    }
+    var pct = function (v) { return f1(v) + "%"; }, whole = function (v) { return Math.round(v) + ""; }, pct0 = function (v) { return Math.round(v) + "%"; };
+    var get = function (k) { return res.map(function (r) { return r[k]; }); };
+    $("cards").innerHTML = '<table class="cmp">' + head() + "<tbody>" +
+      row("Total cost, % of sales", get("total"), pct, "tot") +
+      row("Fill rate", res.map(function (r) { return Math.min(r.fill, 100); }), pct) +
+      row("Lead time, order to arrival", OPTIONS.map(function (o) {
+        var lead = o.lane === "direct" ? A.direct_lead : A.hub_lead, tab = o.lane === "direct" ? A.direct_delay : A.hub_delay;
+        return lead + tab.reduce(function (acc, x) { return acc + x[0] * x[1]; }, 0);   // planned lead time plus the average delay
+      }), function (v) { return f1(v) + " weeks"; }) +
+      row("Days of stock", get("stockDays"), whole) +
+      row("Shelf life left when sold", get("shelfLeft"), pct0) +
+      "</tbody></table>";
+    $("breakdown").innerHTML = '<table class="cmp">' + head() + "<tbody>" +
+      row("Freight and fees", get("freight"), pct) +
+      row("Holding stock", get("carrying"), pct) +
+      row("Write-offs of old stock", get("writeoff"), pct) +
+      row("Margin lost on missed sales", get("lostMargin"), pct) +
+      "</tbody></table>";
+
+    var d = res[0], hi = res[1].total <= res[2].total ? 1 : 2, h = res[hi], size = "a $" + p.salesM + "M island";
+    var tie = Math.abs(d.total - h.total) < 0.1, directWins = d.total < h.total;
+    var wk = res[1], fn = res[2], hubTie = Math.abs(wk.total - fn.total) < 0.1;
+    var hubName = hubTie ? "Through the hub, weekly or fortnightly" : OPTIONS[hi].name.replace("Hub,", "Through the hub,");
+    var v;
+    if (tie) v = "Either route works for " + size + ": both cost about " + f1(Math.min(d.total, h.total)) + "% of sales.";
+    else if (directWins) v = "Direct, monthly, for " + size + ": " + f1(d.total) + "% of sales, against " + f1(h.total) + "% through the hub.";
+    else v = hubName + ", for " + size + ": " + f1(h.total) + "% of sales, against " + f1(d.total) + "% direct.";
+    $("verdict").textContent = v;
+
+    // the reasoning, in planner terms: what happens on the island, then the bottom line
+    var gapPts = Math.abs(d.total - h.total), usd = gapPts / 100 * p.salesM * 1e6;
+    var money = usd >= 1e6 ? "$" + (usd / 1e6).toFixed(1) + "M" : "$" + Math.round(usd / 1000) + "K";
+    var fillD = f1(Math.min(d.fill, 100)), fillH = f1(Math.min(h.fill, 100));
+    var title, items = [];
+    if (tie) {
+      title = "Why either route works";
+      items.push(["Direct is cheaper to ship", "Freight and fees are " + f1(d.freight) + "% of sales direct, against " + f1(h.freight) + "% through the hub."]);
+      items.push(["The hub gives better service", "It fills " + fillH + "% of orders against " + fillD + "%, and holds " + Math.round(d.stockDays - h.stockDays) + " fewer days of stock."]);
+      items.push(["How to choose", "The two cancel out on cost. Pick the hub if service and freshness matter most on this island; pick direct to keep freight down."]);
+    } else if (directWins) {
+      title = "Why direct suits this island";
+      items.push(["It sells enough to fill containers", "Freight and fees are " + f1(d.freight) + "% of sales direct, against " + f1(h.freight) + "% through the hub."]);
+      items.push(["Stock still moves fast enough", "Write-offs are " + f1(d.writeoff) + "% of sales, and product is sold with " + Math.round(d.shelfLeft) + "% of its shelf life left."]);
+      items.push(["What you give up", "A few more missed orders (" + fillD + "% of orders filled, against " + fillH + "%), because each order takes about five weeks to arrive."]);
+      items.push(["Bottom line", "Direct is cheaper by " + f1(gapPts) + "% of sales, about <b>" + money + " a year</b> on this island."]);
+    } else {
+      title = "Why the hub suits this island";
+      items.push(["Too small for monthly containers", "A direct load leaves " + Math.round(d.stockDays) + " days of stock for this island. Hub top-ups need " + Math.round(h.stockDays) + "."]);
+      items.push(["Fewer missed orders", "The hub fills " + fillH + "% of orders, against " + fillD + "% direct, because stock arrives in about one week, not five."]);
+      items.push(["Less waste", d.writeoff - h.writeoff >= 0.05
+        ? "Write-offs fall from " + f1(d.writeoff) + "% to " + f1(h.writeoff) + "% of sales, and product is fresher when sold."
+        : "Product is sold fresher: " + Math.round(h.shelfLeft) + "% of shelf life left, against " + Math.round(d.shelfLeft) + "%."]);
+      items.push(["What you give up", h.freight > d.freight + 0.05
+        ? "Freight and fees are higher: " + f1(h.freight) + "% of sales, against " + f1(d.freight) + "% direct."
+        : "Nothing on freight: the hub is cheaper to ship as well (" + f1(h.freight) + "% of sales, against " + f1(d.freight) + "%)."]);
+      items.push(["Bottom line", "The hub is cheaper by " + f1(gapPts) + "% of sales, about <b>" + money + " a year</b> on this island."]);
+    }
+    if (!directWins || tie) {
+      items.push(["Weekly or fortnightly?", hubTie
+        ? "They cost the same here. Choose weekly for less stock (" + Math.round(fn.stockDays - wk.stockDays) + " fewer days), or fortnightly for half as many shipments to handle."
+        : (wk.total < fn.total ? "Weekly is cheaper here: less stock and fewer missed orders outweigh the extra shipment fees." : "Fortnightly is cheaper here: half the shipment fees outweigh the extra stock.")]);
+    }
+    $("why").innerHTML = "<h2>" + title + "</h2><ul class=\"why-list\">" + items.map(function (x) { return "<li><b>" + x[0] + (/[?]$/.test(x[0]) ? "" : ".") + "</b> " + x[1] + "</li>"; }).join("") + "</ul>";
+    resultsEl.classList.remove("stale");
+    var weeks = RUNS * 52 * YEARS * OPTIONS.length, secs = (performance.now() - t0) / 1000;
+    var took = secs < 1 ? "under a second" : secs.toFixed(1) + " seconds";
+    note.textContent = "Done: " + RUNS + " runs of two years for each option, in " + took + ".";
+    $("count").textContent = "Last run: " + weeks.toLocaleString("en-US") + " simulated weeks (" + RUNS + " runs × " + (52 * YEARS) + " weeks × " + OPTIONS.length + " options) in " + took + ", on this computer.";
+    chart(out.traces);
+  }
+
+  function chart(traces) {
+    var svg = $("chart"), W = Math.max(320, svg.clientWidth || 800), H = 220;
+    var m = { l: 40, r: 14, t: 10, b: 30 };
+    var max = 0; traces.forEach(function (t) { t.forEach(function (v) { if (v > max) max = v; }); });
+    var stepY = max > 160 ? 40 : max > 80 ? 20 : 10, top = Math.ceil(max / stepY) * stepY || stepY;
+    var X = function (i) { return m.l + (W - m.l - m.r) * i / 51; };
+    var Y = function (v) { return m.t + (H - m.t - m.b) * (1 - v / top); };
+    var s = "";
+    for (var g = 0; g <= top; g += stepY) {
+      s += '<line x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + Y(g) + '" y2="' + Y(g) + '" stroke="' + (g === 0 ? "#BDB3A5" : "#EDE8E0") + '" stroke-width="1"/>';
+      s += '<text x="' + (m.l - 8) + '" y="' + (Y(g) + 4) + '" text-anchor="end">' + g + "</text>";
+    }
+    [1, 13, 26, 39, 52].forEach(function (w) {
+      s += '<text x="' + X(w - 1) + '" y="' + (H - 9) + '" text-anchor="' + (w === 1 ? "start" : w === 52 ? "end" : "middle") + '">Week ' + w + "</text>";
+    });
+    var style = [["#3D3027", 2.5, ""], ["#2F7F86", 2.2, ""], ["#A98F6E", 2.2, "6 4"]];
+    [2, 1, 0].forEach(function (i) {
+      var pts = traces[i].map(function (v, j) { return X(j).toFixed(1) + "," + Y(v).toFixed(1); }).join(" ");
+      s += '<polyline fill="none" stroke="' + style[i][0] + '" stroke-width="' + style[i][1] + '" stroke-linejoin="round" stroke-linecap="round"' + (style[i][2] ? ' stroke-dasharray="' + style[i][2] + '"' : "") + ' points="' + pts + '"/>';
+    });
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    svg.innerHTML = s;
+  }
+  var rz; window.addEventListener("resize", function () { clearTimeout(rz); rz = setTimeout(function () { if (last) chart(last.traces); }, 120); });
+
+  // ---------- all 25 islands
+  var ISLANDS = [64, 47, 41, 31, 27, 20, 18, 16, 14, 13, 12, 11, 10, 9, 9, 8, 8, 7, 7, 6, 6, 5, 4, 4, 3];
+  var allJob = 0, allDone = false, allBtn = $("runAllBtn"), allBar = $("allBar"), allNote = $("allNote");
+  var twin = { hub: $("a_hub"), fee: $("a_fee"), vol: $("a_vol"), promo: $("a_promo") };
+  function syncTwin() {
+    Object.keys(twin).forEach(function (k) { twin[k].value = el[k].value; $("a_" + k + "Out").textContent = $(k + "Out").textContent; });
+  }
+  function allStale() {
+    if (!allDone) return;
+    $("allResults").classList.add("stale"); allBtn.classList.add("attn");
+    allNote.textContent = "Assumptions changed. Run again to update.";
+  }
+  Object.keys(twin).forEach(function (k) {
+    twin[k].addEventListener("input", function () { el[k].value = twin[k].value; stale(); syncTwin(); allStale(); });
+    el[k].addEventListener("input", function () { syncTwin(); allStale(); });
+  });
+  $("reset").addEventListener("click", function () { syncTwin(); allStale(); });
+  allBtn.addEventListener("click", runIslands);
+  function runIslands() {
+    var my = ++allJob, base = inputs(), i = 0, rows = [], t1 = performance.now();
+    allBtn.classList.remove("attn");
+    allNote.textContent = "Running 25 islands…";
+    (function step() {
+      if (my !== allJob) return;
+      var q = { salesM: ISLANDS[i], hubMult: base.hubMult, fee: base.fee, cvMult: base.cvMult, promoStart: base.promoStart };
+      rows.push({ s: ISLANDS[i], res: runAll(q, RUNS, SEED).results });
+      i++; allBar.style.width = (100 * i / ISLANDS.length) + "%";
+      if (i < ISLANDS.length) { setTimeout(step, 0); return; }
+      showAll(rows, (performance.now() - t1) / 1000);
+      setTimeout(function () { if (my === allJob) allBar.style.width = "0"; }, 250);
+    })();
+  }
+  function showAll(rows, secs) {
+    var nD = 0, nH = 0, nE = 0, wkN = 0, fnN = 0, tieN = 0, minD = Infinity, maxH = 0;
+    var sales = 0, mix = 0, allD = 0, allH = 0;
+    var body = rows.map(function (r, idx) {
+      var t = r.res.map(function (x) { return x.total; }), d = t[0], hub = Math.min(t[1], t[2]);
+      var best = Math.min(d, hub), route, kind;
+      if (Math.abs(d - hub) < 0.1) { route = "Either route"; kind = "even"; nE++; }
+      else if (d < hub) { route = "Direct, monthly"; kind = "direct"; nD++; minD = Math.min(minD, r.s); }
+      else {
+        kind = "hub"; nH++; maxH = Math.max(maxH, r.s);
+        if (Math.abs(t[1] - t[2]) < 0.1) { route = "Hub, weekly or fortnightly"; tieN++; }
+        else if (t[1] < t[2]) { route = "Hub, weekly"; wkN++; } else { route = "Hub, fortnightly"; fnN++; }
+      }
+      sales += r.s; mix += best * r.s; allD += d * r.s; allH += hub * r.s;
+      return "<tr><th scope=\"row\">" + (idx + 1) + "</th><td>$" + r.s + "M</td><td class=\"route\"><span class=\"pill " + kind + "\">" + route + "</span></td>" +
+        t.map(function (v) { return "<td" + (v - best < 0.1 ? " class=\"hit\"" : "") + ">" + f1(v) + "%</td>"; }).join("") +
+        "<td>" + f1(Math.abs(d - hub)) + "</td></tr>";
+    }).join("");
+    $("allTable").innerHTML = "<table class=\"cmp isl\"><thead><tr><th>Island</th><th>Annual sales</th><th class=\"route\">Recommended route</th><th>Direct, monthly</th><th>Hub, weekly</th><th>Hub, fortnightly</th><th>Gap, points</th></tr></thead><tbody>" + body + "</tbody></table>";
+    $("allVerdict").textContent = nD + " islands go direct, " + nH + " go through the hub" + (nE ? ", and " + nE + (nE === 1 ? " is" : " are") + " at break-even" : "") + ".";
+    var sub = [];
+    if (nD && nH) sub.push("The break-even is at about <b>$" + Math.round((minD + maxH) / 2) + "M</b> of annual island sales.");
+    else sub.push(nD ? "With these assumptions every island is better served direct." : "With these assumptions every island is better served through the hub.");
+    if (nH) sub.push("Of the hub islands, weekly is best for " + wkN + ", fortnightly for " + fnN + ", and they cost the same for " + tieN + ".");
+    sub.push("Across all 25 islands, the recommended routes cost <b>" + f1(mix / sales) + "%</b> of sales, against " + f1(allD / sales) + "% if every island went direct and " + f1(allH / sales) + "% if every island used the hub.");
+    $("allSub").innerHTML = sub.join(" ");
+    $("allResults").classList.remove("stale"); allDone = true;
+    allNote.textContent = "Done: 25 islands, 150 runs each, in " + secs.toFixed(1) + " seconds.";
+  }
+
+  // tabs
+  var tabs = [["tabSim", "viewSim"], ["tabAll", "viewAll"], ["tabHow", "viewHow"]];
+  tabs.forEach(function (t) {
+    $(t[0]).addEventListener("click", function () {
+      tabs.forEach(function (u) { $(u[0]).setAttribute("aria-selected", u === t ? "true" : "false"); $(u[1]).hidden = u !== t; });
+      if (t[0] === "tabSim" && last) chart(last.traces);
+      if (t[0] === "tabAll") { syncTwin(); if (!allDone) runIslands(); }
+      window.scrollTo(0, 0);
+    });
+  });
+
+  // first paint: defaults, fixed seed, computed straight away
+  labels();
+  show(inputs(), runAll(inputs(), RUNS, SEED));
+})();
+</script>
+</body>
+</html>
