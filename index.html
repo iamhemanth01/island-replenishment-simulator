@@ -239,11 +239,27 @@ input[type=range] { height: 16px; }
 .pill.direct { background: var(--brown-dark); color: #fff; }
 .pill.hub { background: var(--orange); color: #fff; }
 .pill.even { background: var(--line); color: var(--ink); }
+.dis { padding-block: 24px 40px; display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 24px; align-items: start; }
+@media (max-width: 900px) { .dis { grid-template-columns: minmax(0, 1fr); } }
+.seg { display: flex; flex-direction: column; gap: 4px; }
+.seg button { background: var(--white); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; font-size: 13px; text-align: left; color: var(--ink-2); }
+.seg button:hover { border-color: var(--brown); }
+.seg button[aria-pressed=true] { background: var(--brown-dark); border-color: var(--brown-dark); color: #fff; font-weight: 650; }
+.check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+.check input { margin: 2px 0 0; accent-color: var(--brown); width: 16px; height: 16px; flex: none; }
+.check small { display: block; font-size: 12px; color: var(--muted); }
+.check input:disabled + span { color: var(--muted); }
+.dchart { display: block; width: 100%; height: 220px; }
+.dchart text { font-family: var(--font); font-size: 12px; fill: var(--muted); }
+.tabs { flex-wrap: wrap; }
 .guide { padding-block: 28px 48px; display: flex; flex-direction: column; gap: 28px; max-width: 880px; }
 .g-block { display: flex; flex-direction: column; gap: 12px; }
 .g-block h2 { margin: 0; font-size: 19px; font-weight: 650; letter-spacing: -0.01em; color: var(--ink); }
 .g-block p { margin: 0; font-size: 15px; color: var(--ink-2); max-width: 75ch; }
 .steps li { background: var(--card); }
+.g-block h3 { margin: 8px 0 -4px; font-size: 12px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; color: var(--brown); }
+.g-block .mini { width: 100%; }
+.g-block .mini th { width: 240px; white-space: normal; }
 .howto { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; font-size: 15px; color: var(--ink-2); max-width: 75ch; }
 .mini { border-collapse: collapse; font-size: 14.5px; max-width: 760px; }
 .mini th, .mini td { text-align: left; vertical-align: top; padding: 8px 12px; border-bottom: 1px solid var(--line); }
@@ -258,6 +274,7 @@ input[type=range] { height: 16px; }
     <nav class="tabs" role="tablist" aria-label="Sections">
       <button type="button" role="tab" id="tabSim" aria-controls="viewSim" aria-selected="true">Simulator</button>
       <button type="button" role="tab" id="tabAll" aria-controls="viewAll" aria-selected="false">All 25 islands</button>
+      <button type="button" role="tab" id="tabDis" aria-controls="viewDis" aria-selected="false">Disruption test</button>
       <button type="button" role="tab" id="tabHow" aria-controls="viewHow" aria-selected="false">How it works</button>
     </nav>
   </div>
@@ -346,6 +363,60 @@ input[type=range] { height: 16px; }
   </div>
 </section>
 
+<section class="wrap dis" id="viewDis" role="tabpanel" aria-labelledby="tabDis" hidden>
+  <div class="panel" aria-label="Disruption settings">
+    <h2>1. Choose the island</h2>
+    <div class="field big">
+      <div class="top"><label for="d_sales">Island annual sales</label><output id="d_salesOut">$13M</output></div>
+      <input type="range" id="d_sales" min="3" max="64" step="1" value="13">
+    </div>
+    <div class="divider"></div>
+    <h2>2. What goes wrong</h2>
+    <div class="seg" role="group" aria-label="Type of disruption">
+      <button type="button" data-type="port" aria-pressed="true">Island port closed</button>
+      <button type="button" data-type="hub" aria-pressed="false">Hub closed</button>
+      <button type="button" data-type="direct" aria-pressed="false">Direct sailings cancelled</button>
+    </div>
+    <div class="field">
+      <div class="top"><label for="d_len">For how long</label><output id="d_lenOut">3 weeks</output></div>
+      <input type="range" id="d_len" min="1" max="6" step="1" value="3">
+    </div>
+    <div class="divider"></div>
+    <h2>3. Our response</h2>
+    <div class="field">
+      <div class="top"><label for="d_extra">Stock built up beforehand</label><output id="d_extraOut">none</output></div>
+      <input type="range" id="d_extra" min="0" max="4" step="1" value="0">
+    </div>
+    <label class="check"><input type="checkbox" id="d_backup"><span>Backup route ready<small id="d_backupNote">The other hub, or a second carrier</small></span></label>
+    <p class="run-note" id="d_note" aria-live="polite">Results update as you change the settings.</p>
+  </div>
+  <div class="results" id="d_results">
+    <div class="answer">
+      <p class="kicker">Resilience result</p>
+      <p class="verdict" id="d_verdict">&nbsp;</p>
+    </div>
+    <div class="why" id="d_why"></div>
+    <div class="cmp-block">
+      <h2>The three routes under this disruption</h2>
+      <div class="cmp-wrap" id="d_table"></div>
+    </div>
+    <div class="chart-box">
+      <div class="chart-head">
+        <h3>Orders filled, week by week</h3>
+        <div class="legend">
+          <span><svg width="26" height="8"><line x1="0" y1="4" x2="26" y2="4" stroke="#3D3027" stroke-width="3"/></svg>Direct, monthly</span>
+          <span><svg width="26" height="8"><line x1="0" y1="4" x2="26" y2="4" stroke="#2F7F86" stroke-width="3"/></svg>Hub, weekly</span>
+          <span><svg width="26" height="8"><line x1="0" y1="4" x2="26" y2="4" stroke="#A98F6E" stroke-width="3" stroke-dasharray="6 4"/></svg>Hub, fortnightly</span>
+          <span><svg width="18" height="12"><rect width="18" height="12" fill="#FBEEE5" stroke="#F1D3BF"/></svg>Disruption</span>
+        </div>
+      </div>
+      <p class="chart-cap" id="d_cap"></p>
+      <svg id="d_chart" class="dchart" role="img" aria-label="Weekly fill rate for the three routes through the disruption"></svg>
+    </div>
+    <p class="fine">Illustrative model with assumed inputs. A disruption stops everything arriving on the affected route; held shipments land when it reopens. A backup route delivers one week late at 30% higher freight. Built-up stock is assumed held for half a year. Sales lost are measured against the same island with no disruption.</p>
+  </div>
+</section>
+
 <section class="wrap guide" id="viewHow" role="tabpanel" aria-labelledby="tabHow" hidden>
   <div class="g-block">
     <h2>What the simulator does</h2>
@@ -385,6 +456,67 @@ input[type=range] { height: 16px; }
       <tr><th>Shelf life left</th><td>How fresh the product is when it is sold.</td></tr>
       <tr><th>Write-offs</th><td>Stock that became too old to sell.</td></tr>
       <tr><th>Stock chart</th><td>One simulated year of stock on the island, to show how steady or bumpy each route is.</td></tr>
+    </table>
+  </div>
+  <div class="g-block">
+    <h2>The disruption test</h2>
+    <p>The "Disruption test" tab asks a different question: <b>when something goes wrong, how badly is each route hit, and what does our response buy?</b></p>
+    <ol class="howto">
+      <li><b>Choose the island</b> and what goes wrong: its port closes, a hub closes, or direct sailings are cancelled, for one to six weeks.</li>
+      <li><b>Choose our response:</b> stock built up beforehand, a backup route, or both.</li>
+      <li><b>Read the result:</b> sales lost with no response and with it, how low the fill rate drops, how many weeks service suffers, and what the response costs. The chart shows the dip and the recovery week by week.</li>
+    </ol>
+    <p>Each route is simulated three times on the same random demand: undisturbed, hit with no response, and hit with the response. The difference is the cost of the disruption.</p>
+  </div>
+  <div class="g-block">
+    <h2>Assumptions</h2>
+    <p>Every figure below is an assumption for illustration, not company data. Four of them can be changed with the sliders; the rest are fixed in the model.</p>
+    <h3>Product and money</h3>
+    <table class="mini">
+      <tr><th>Selling price</th><td>$25 a case</td></tr>
+      <tr><th>Cost of goods</th><td>$15 a case, 60% of the price</td></tr>
+      <tr><th>Margin lost on a missed sale</th><td>35% of the price</td></tr>
+      <tr><th>Cost of holding stock</th><td>12% of its value a year</td></tr>
+    </table>
+    <h3>Freight</h3>
+    <table class="mini">
+      <tr><th>Direct container</th><td>$4,000 for the largest islands, rising to about $6,300 for the smallest</td></tr>
+      <tr><th>Through the hub</th><td>About $2.40 a case: container to the hub, handling, and feeder to the island</td></tr>
+      <tr><th>Fee per shipment</th><td>$500 for customs entry and documents (slider)</td></tr>
+      <tr><th>Load sizes</th><td>2,400 cases in a container; 120 on a pallet</td></tr>
+    </table>
+    <h3>How each route works</h3>
+    <table class="mini">
+      <tr><th>Direct, monthly</th><td>Ordered every 4 weeks, arrives about 5 weeks later, in whole pallets and whole containers</td></tr>
+      <tr><th>Hub, weekly or fortnightly</th><td>Ordered every 1 or 2 weeks, arrives about 1 week later, in layers of 20 cases</td></tr>
+      <tr><th>Stock at the hub</th><td>3 weeks of pooled stock for each island; the hub never runs out</td></tr>
+      <tr><th>Shipping delays</th><td>Direct: 1 week late 20% of the time, 2 weeks late 5%. Hub: 1 week late 10%</td></tr>
+      <tr><th>Ordering rule</th><td>Planners forecast from recent sales and order up to a target set for 95% service</td></tr>
+    </table>
+    <h3>Demand</h3>
+    <table class="mini">
+      <tr><th>Products on an island</th><td>40: 8 fast sellers (60% of volume), 12 medium (30%), 20 slow (10%)</td></tr>
+      <tr><th>Weekly swings</th><td>About 20% on the largest islands, up to about 50% on the smallest (slider)</td></tr>
+      <tr><th>Slower products</th><td>Medium sellers swing 1.5 times as much, slow sellers 2.5 times</td></tr>
+      <tr><th>Demand drift</th><td>The underlying level moves up or down by about 16% over time</td></tr>
+      <tr><th>Promotions</th><td>Start in 6% of weeks (slider), last 2 weeks, lift sales 50%, known 3 weeks ahead</td></tr>
+    </table>
+    <h3>Freshness</h3>
+    <table class="mini">
+      <tr><th>Shelf life</th><td>52 weeks</td></tr>
+      <tr><th>Age leaving the factory</th><td>4 to 16 weeks old</td></tr>
+      <tr><th>Too old to sell</th><td>Written off after 36 weeks</td></tr>
+    </table>
+    <h3>Disruption test</h3>
+    <table class="mini">
+      <tr><th>A disruption</th><td>Nothing arrives on the affected route; held shipments land when it reopens</td></tr>
+      <tr><th>Backup route</th><td>Delivers 1 week late, at 30% higher freight</td></tr>
+      <tr><th>Built-up stock</th><td>Arrives the week before, and is held for half a year</td></tr>
+    </table>
+    <h3>Each run</h3>
+    <table class="mini">
+      <tr><th>Length</th><td>2 years, measured after a 1-year warm-up</td></tr>
+      <tr><th>Repetitions</th><td>150 runs per route, with the same random demand for every route</td></tr>
     </table>
   </div>
   <div class="g-block">
@@ -478,7 +610,8 @@ function makeMarket(p, seed) {
 function newTotals() { return { demand: 0, sold: 0, written: 0, shipped: 0, ships: 0, containers: 0, stock: 0, transit: 0, age: 0, runs: 0 }; }
 
 // One run of one option, added into tot. If trace is an array, weekly island stock (cases) is pushed to it.
-function simRun(mkt, lane, review, seed2, tot, trace) {
+// dis (optional) switches on a disruption: { t0, n, pre, block, backup, extra, wk:{d,s} }
+function simRun(mkt, lane, review, seed2, tot, trace, dis) {
   var a = A, direct = lane === "direct";
   var lead = direct ? a.direct_lead : a.hub_lead;
   var delays = direct ? a.direct_delay : a.hub_delay;
@@ -489,11 +622,14 @@ function simRun(mkt, lane, review, seed2, tot, trace) {
   var rng2 = makeRng(seed2);                                   // option-specific draws
   var state = classes.map(function (c) { return { stock: [[-10.0, 2 * c.mu]], onHand: 2 * c.mu, pipe: [], fc: c.mu }; });
   for (var t = 0; t < T; t++) {
-    var live = t >= WARMUP, orderCases = 0, islandStock = 0;
+    var live = t >= WARMUP, orderCases = 0, islandStock = 0, weekD = 0, weekS = 0;
     var delay = t % review === 0 ? draw(rng2, delays) : 0;
     var made = t - (a.factory_age[0] + (a.factory_age[1] - a.factory_age[0]) * rng2.random()) - ageOff;
     for (var k = 0; k < classes.length; k++) {
       var c = classes[k], st = state[k], i, q;
+      if (dis && dis.extra > 0 && t === dis.t0 - 1) {          // stock built up before the event
+        var add = dis.extra * c.mu; st.stock.push([t - 10 - ageOff, add]); st.onHand += add;
+      }
       if (st.pipe.length) {                                    // arrivals
         var keep = [];
         for (i = 0; i < st.pipe.length; i++) {
@@ -521,7 +657,7 @@ function simRun(mkt, lane, review, seed2, tot, trace) {
         tot.demand += d * c.n; tot.sold += sold * c.n;
         tot.stock += st.onHand * c.n; tot.transit += inTransit * c.n;
       }
-      islandStock += st.onHand * c.n;
+      islandStock += st.onHand * c.n; weekD += d * c.n; weekS += sold * c.n;
       st.fc += a.forecast_alpha * (d / up - st.fc);            // planner's forecast
       if (t % review === 0) {
         var known = 0;                                         // promotions are only known inside the notice window
@@ -530,12 +666,16 @@ function simRun(mkt, lane, review, seed2, tot, trace) {
         q = target - st.onHand - inTransit;
         if (q > 0) {
           q = Math.ceil(q / lot) * lot;
-          st.pipe.push([t + lead + delay, made, q]);
+          var arr = t + lead + delay;
+          // nothing lands on a blocked route during the disruption: it waits for reopening, or takes the backup route a week late
+          if (dis && dis.block && arr >= dis.t0 && arr < dis.t0 + dis.n) arr = dis.backup ? arr + 1 : dis.t0 + dis.n;
+          st.pipe.push([arr, made, q]);
           orderCases += q * c.n;
         }
       }
     }
     if (trace) trace.push(islandStock);
+    if (dis && dis.wk) { var rr = t - dis.t0 + dis.pre; if (rr >= 0 && rr < dis.wk.d.length) { dis.wk.d[rr] += weekD; dis.wk.s[rr] += weekS; } }
     if (orderCases > 0 && live) {
       tot.shipped += orderCases; tot.ships += 1;
       tot.containers += Math.ceil(orderCases / a.container);
@@ -592,7 +732,40 @@ function finish(p, tots, traces, muIsland) {
     traces: traces.map(function (tr) { return tr.slice(WARMUP, WARMUP + 52).map(function (v) { return v / muIsland * 7; }); })
   };
 }
-if (typeof module !== "undefined") module.exports = { A: A, OPTIONS: OPTIONS, defaults: defaults, runAll: runAll };
+// Disruption test: each route is run three ways on the same random markets:
+// undisturbed, hit with no response, and hit with the chosen response.
+function runDisruption(p, type, n, extra, backup, runs, seed) {
+  var PRE = 4, LEN = PRE + n + 12, mu = p.salesM * 1e6 / A.price / 52;
+  return OPTIONS.map(function (o) {
+    var block = type === "port" || (type === "hub" && o.lane === "hub") || (type === "direct" && o.lane === "direct");
+    var useBackup = !!backup && type !== "port" && block;
+    var wk = [0, 1, 2].map(function () { return { d: new Float64Array(LEN), s: new Float64Array(LEN) }; });
+    for (var r = 0; r < runs; r++) {
+      var mkt = makeMarket(p, seed + r), t0 = WARMUP + 20 + (r % 4), s2 = 10000000 + seed + r;
+      simRun(mkt, o.lane, o.review, s2, newTotals(), null, { t0: t0, n: n, pre: PRE, block: false, backup: false, extra: 0, wk: wk[0] });
+      simRun(mkt, o.lane, o.review, s2, newTotals(), null, { t0: t0, n: n, pre: PRE, block: block, backup: false, extra: 0, wk: wk[1] });
+      simRun(mkt, o.lane, o.review, s2, newTotals(), null, { t0: t0, n: n, pre: PRE, block: block, backup: useBackup, extra: extra, wk: wk[2] });
+    }
+    function measure(w) {
+      var lost = 0, minFill = 100, weeks = 0, curve = [];
+      for (var i = 0; i < LEN; i++) {
+        var f = 100 * w.s[i] / w.d[i], f0 = 100 * wk[0].s[i] / wk[0].d[i];
+        curve.push(f);
+        if (i >= PRE) {
+          lost += ((w.d[i] - w.s[i]) - (wk[0].d[i] - wk[0].s[i])) / runs;
+          if (f < minFill) minFill = f;
+          if (f < f0 - 1) weeks++;
+        }
+      }
+      return { lostUsd: Math.max(0, lost) * A.price, minFill: minFill, weeks: weeks, curve: curve };
+    }
+    var perCase = o.lane === "direct" ? directRate(p.salesM) / A.container
+      : (A.factory_to_hub / A.container / A.hub_inbound_fill + A.hub_handling + A.feeder_per_pallet / A.pallet) * p.hubMult;
+    var cost = extra * mu * A.cogs * A.carry * 0.5 + (useBackup ? n * mu * perCase * 0.30 : 0);   // stock held half a year; backup freight 30% dearer
+    return { affected: block, usedBackup: useBackup, hit: measure(wk[1]), resp: measure(wk[2]), base: measure(wk[0]), cost: cost, pre: PRE, len: LEN };
+  });
+}
+if (typeof module !== "undefined") module.exports = { A: A, OPTIONS: OPTIONS, defaults: defaults, runAll: runAll, runDisruption: runDisruption };
 </script>
 
 <script>
@@ -822,13 +995,112 @@ if (typeof module !== "undefined") module.exports = { A: A, OPTIONS: OPTIONS, de
     allNote.textContent = "Done: 25 islands, 150 runs each, in " + secs.toFixed(1) + " seconds.";
   }
 
+  // ---------- disruption test
+  var dz = { sales: $("d_sales"), len: $("d_len"), extra: $("d_extra"), backup: $("d_backup") }, dType = "port", dTimer = 0, dLast = null;
+  var TYPE = { port: "closure of the island's port", hub: "hub closure", direct: "loss of direct sailings" };
+  function usd(v) { return v >= 995000 ? "$" + (v / 1e6).toFixed(1) + "M" : v < 500 ? "$0" : "$" + Math.round(v / 1000) + "K"; }
+  function dLabels() {
+    $("d_salesOut").textContent = "$" + dz.sales.value + "M";
+    $("d_lenOut").textContent = dz.len.value + (+dz.len.value === 1 ? " week" : " weeks");
+    $("d_extraOut").textContent = +dz.extra.value === 0 ? "none" : dz.extra.value + (+dz.extra.value === 1 ? " week" : " weeks");
+    dz.backup.disabled = dType === "port";
+    $("d_backupNote").textContent = dType === "port" ? "No backup when the island's own port is shut" : dType === "hub" ? "The other hub covers, one week late" : "A second carrier, one week late";
+  }
+  function dQueue() { dLabels(); clearTimeout(dTimer); dTimer = setTimeout(dRun, 120); }
+  ["sales", "len", "extra"].forEach(function (k) { dz[k].addEventListener("input", dQueue); });
+  dz.backup.addEventListener("change", dQueue);
+  document.querySelectorAll(".seg button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      dType = b.dataset.type;
+      document.querySelectorAll(".seg button").forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
+      dQueue();
+    });
+  });
+  function dRun() {
+    var base = inputs(), n = +dz.len.value, extra = +dz.extra.value, backup = dz.backup.checked && dType !== "port";
+    var q = { salesM: +dz.sales.value, hubMult: base.hubMult, fee: base.fee, cvMult: base.cvMult, promoStart: base.promoStart };
+    var normal = runAll(q, RUNS, SEED).results, out = runDisruption(q, dType, n, extra, backup, RUNS, SEED);
+    var tot = normal.map(function (r) { return r.total; }), best = Math.min.apply(null, tot);
+    var mine = tot.map(function (v) { return v - best < 0.1; }), j = tot.indexOf(best);
+    var responded = extra > 0 || backup, o = out[j], nm = OPTIONS[j].name.toLowerCase();
+    function cls(i) { return mine[i] ? ' class="win"' : ""; }
+    function row(label, f, extraCls) {
+      return "<tr" + (extraCls ? ' class="' + extraCls + '"' : "") + '><th scope="row">' + label + "</th>" + out.map(function (x, i) { return "<td" + cls(i) + ">" + f(x, i) + "</td>"; }).join("") + "</tr>";
+    }
+    $("d_table").innerHTML = '<table class="cmp"><thead><tr><th></th>' + OPTIONS.map(function (op, i) {
+      return '<th scope="col"' + cls(i) + ">" + op.name + (mine[i] ? '<span class="tag">This island\u2019s route</span>' : "") + "</th>";
+    }).join("") + "</tr></thead><tbody>" +
+      row("Hit by this disruption?", function (x) { return x.affected ? "Yes" : "No"; }) +
+      row("Sales lost, no response", function (x) { return usd(x.hit.lostUsd); }, responded ? "" : "tot") +
+      (responded ? row("Sales lost, with our response", function (x) { return usd(x.resp.lostUsd); }, "tot") : "") +
+      row("Lowest weekly fill rate", function (x) { return Math.round((responded ? x.resp : x.hit).minFill) + "%"; }) +
+      row("Weeks of reduced service", function (x) { return (responded ? x.resp : x.hit).weeks + ""; }) +
+      (responded ? row("Cost of our response", function (x) { return usd(x.cost); }) : "") +
+      "</tbody></table>";
+
+    var size = "a $" + q.salesM + "M island", wks = n + (n === 1 ? "-week " : "-week ");
+    var v, items = [];
+    if (!o.affected) v = "A " + wks + TYPE[dType] + " does not touch " + size + " on its " + nm + " route.";
+    else if (!responded) v = "A " + wks + TYPE[dType] + " costs " + size + " about " + usd(o.hit.lostUsd) + " in lost sales on its " + nm + " route.";
+    else v = "With our response, a " + wks + TYPE[dType] + " costs " + size + " about " + usd(o.resp.lostUsd) + " in lost sales, down from " + usd(o.hit.lostUsd) + ".";
+    $("d_verdict").textContent = v;
+
+    var dDays = Math.round(normal[0].stockDays), hDays = Math.round(Math.min(normal[1].stockDays, normal[2].stockDays));
+    if (dType === "port") items.push(["Every route is cut off", "Nothing can land until the port reopens. The island lives on the stock it already holds."]);
+    if (dType === "hub") items.push(["Only the hub routes are hit", "Direct containers still arrive. Islands fed from the hub get nothing until it reopens or the other hub covers."]);
+    if (dType === "direct") items.push(["Only the direct route is hit", "Hub top-ups still arrive. A direct island waits for the next sailing, which is a long gap on a monthly cycle."]);
+    var worst = 0; out.forEach(function (x, i) { if (x.hit.lostUsd > out[worst].hit.lostUsd) worst = i; });
+    if (out[worst].hit.lostUsd > 500) {
+      items.push(["Most exposed", "With no response, " + OPTIONS[worst].name.toLowerCase() + " loses the most, about " + usd(out[worst].hit.lostUsd) + ", and its fill rate drops to " + Math.round(out[worst].hit.minFill) + "%."]);
+      if (dType === "port") items.push(["Lean is fragile", "The hub routes are cheaper because they run on less stock (" + hDays + " days against " + dDays + " direct), so they have less cover when supply stops."]);
+    }
+    if (o.affected && responded) {
+      var saved = o.hit.lostUsd - o.resp.lostUsd;
+      items.push(["What our response buys", "It prevents about <b>" + usd(saved) + "</b> of lost sales on this island\u2019s route, for about <b>" + usd(o.cost) + "</b>" + (o.cost > 500 && saved > o.cost ? ", roughly " + Math.round(saved / o.cost) + " times its cost." : ".")]);
+    } else if (o.affected) {
+      items.push(["Try a response", "Add built-up stock" + (dType === "port" ? "" : " or a backup route") + " on the left to see how much of the loss it prevents, and what it costs."]);
+    } else {
+      items.push(["Why it matters", "This is the case for using both kinds of route across the network: one disruption does not stop every island at once."]);
+    }
+    $("d_why").innerHTML = "<h2>What happens</h2><ul class=\"why-list\">" + items.map(function (x) { return "<li><b>" + x[0] + ".</b> " + x[1] + "</li>"; }).join("") + "</ul>";
+    $("d_cap").innerHTML = "<b>What this shows:</b> the share of orders filled each week, before, during and after the disruption (shaded)" + (responded ? ", with our response in place" : ", with no response") + ". A deeper and longer dip means a less resilient route.";
+    dLast = { curves: out.map(function (x) { return (responded ? x.resp : x.hit).curve; }), n: n, pre: out[0].pre };
+    dChart();
+  }
+  function dChart() {
+    if (!dLast) return;
+    var svg = $("d_chart"), W = Math.max(320, svg.clientWidth || 800), H = 220, m = { l: 44, r: 14, t: 10, b: 30 };
+    var len = dLast.curves[0].length, lo = 100;
+    dLast.curves.forEach(function (c) { c.forEach(function (v) { if (v < lo) lo = v; }); });
+    lo = Math.max(0, Math.floor(lo / 20) * 20); if (lo > 60) lo = 60;
+    var X = function (i) { return m.l + (W - m.l - m.r) * i / (len - 1); }, Y = function (v) { return m.t + (H - m.t - m.b) * (1 - (v - lo) / (100 - lo)); };
+    var sx = X(dLast.pre - 0.5), ex = X(dLast.pre + dLast.n - 0.5);
+    var g = '<rect x="' + sx + '" y="' + m.t + '" width="' + (ex - sx) + '" height="' + (H - m.t - m.b) + '" fill="#FBEEE5" stroke="#F1D3BF"/>';
+    for (var y = lo; y <= 100; y += 20) {
+      g += '<line x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + Y(y) + '" y2="' + Y(y) + '" stroke="' + (y === lo ? "#BDB3A5" : "#EDE8E0") + '" stroke-width="1"/>';
+      g += '<text x="' + (m.l - 8) + '" y="' + (Y(y) + 4) + '" text-anchor="end">' + y + "%</text>";
+    }
+    for (var i = 0; i < len; i += 2) {
+      var rel = i - dLast.pre;
+      g += '<text x="' + X(i) + '" y="' + (H - 9) + '" text-anchor="middle">' + (rel === 0 ? "Start" : (rel > 0 ? "+" : "\u2212") + Math.abs(rel)) + "</text>";
+    }
+    var style = [["#3D3027", 2.5, ""], ["#2F7F86", 2.2, ""], ["#A98F6E", 2.2, "6 4"]];
+    [2, 1, 0].forEach(function (k) {
+      var pts = dLast.curves[k].map(function (v, j) { return X(j).toFixed(1) + "," + Y(Math.min(100, v)).toFixed(1); }).join(" ");
+      g += '<polyline fill="none" stroke="' + style[k][0] + '" stroke-width="' + style[k][1] + '" stroke-linejoin="round" stroke-linecap="round"' + (style[k][2] ? ' stroke-dasharray="' + style[k][2] + '"' : "") + ' points="' + pts + '"/>';
+    });
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H); svg.innerHTML = g;
+  }
+  window.addEventListener("resize", function () { if (!$("viewDis").hidden) dChart(); });
+
   // tabs
-  var tabs = [["tabSim", "viewSim"], ["tabAll", "viewAll"], ["tabHow", "viewHow"]];
+  var tabs = [["tabSim", "viewSim"], ["tabAll", "viewAll"], ["tabDis", "viewDis"], ["tabHow", "viewHow"]];
   tabs.forEach(function (t) {
     $(t[0]).addEventListener("click", function () {
       tabs.forEach(function (u) { $(u[0]).setAttribute("aria-selected", u === t ? "true" : "false"); $(u[1]).hidden = u !== t; });
       if (t[0] === "tabSim" && last) chart(last.traces);
       if (t[0] === "tabAll") { syncTwin(); if (!allDone) runIslands(); }
+      if (t[0] === "tabDis") { dz.sales.value = el.sales.value; dLabels(); dRun(); }
       window.scrollTo(0, 0);
     });
   });
