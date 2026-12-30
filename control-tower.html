@@ -7,7 +7,7 @@
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Cdefs%3E%3ClinearGradient id=%22lg%22 x1=%220%22 y1=%220%22 x2=%221%22 y2=%221%22%3E%3Cstop offset=%220%22 stop-color=%22%231f6feb%22/%3E%3Cstop offset=%221%22 stop-color=%22%2312b5a6%22/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width=%2264%22 height=%2264%22 rx=%2216%22 fill=%22url%28%23lg%29%22/%3E%3Cpath d=%22M21 49V16h16M21 32h14%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%226.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Ccircle cx=%2246.5%22 cy=%2216%22 r=%224.5%22 fill=%22%23fff%22/%3E%3Ccircle cx=%2244.5%22 cy=%2232%22 r=%224.5%22 fill=%22%23fff%22 fill-opacity=%22.65%22/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mrs+Saint+Delafield&display=swap">
-<link rel="stylesheet" href="ct/style.css?v=112">
+<link rel="stylesheet" href="ct/style.css?v=134">
 <style>.mark { flex: none; display: block; }</style>
 </head>
 <body>
@@ -60,12 +60,14 @@
 
 <div class="toast" id="toast" role="status"><span id="toastText"></span><button id="toastView">View log</button></div>
 
-<aside class="drawer" id="alerts" aria-label="Alerts">
+<div id="pop" class="pop" role="status" aria-live="polite"></div>
+<aside class="drawer" id="alerts" aria-label="Alerts and notifications">
   <div class="drawer-head">
-    <h2>Alerts</h2>
+    <h2>Alerts and notifications</h2>
     <div class="tools"><button class="ghost small" id="readAlerts">Mark all read</button><button class="ghost small" id="closeAlerts">Close</button></div>
   </div>
-  <p class="mut">Raised by the workflow rules in Settings, for your role.</p>
+  <p class="mut">Alerts are raised by the workflow rules in Settings, for your role.</p>
+  <label class="popset"><input type="checkbox" id="popOn" checked> Show new ones on screen</label>
   <div class="msgs" id="alertList"></div>
 </aside>
 
@@ -74,18 +76,19 @@
 </footer>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script src="ct/network-island.js?v=112"></script>
-<script src="ct/engine.js?v=112"></script>
-<script src="ct/day.js?v=112"></script>
-<script src="ct/core.js?v=112"></script>
-<script src="ct/live.js?v=112"></script>
-<script src="ct/proof.js?v=112"></script>
-<script src="ct/trip.js?v=112"></script>
-<script src="ct/stock.js?v=112"></script>
-<script src="ct/dash.js?v=112"></script>
-<script src="ct/flow.js?v=112"></script>
-<script src="ct/xlsx.js?v=112"></script>
-<script src="ct/lab.js?v=112"></script>
-<script src="ct/studio.js?v=112"></script>
+<script src="ct/network-island.js?v=134"></script>
+<script src="ct/engine.js?v=134"></script>
+<script src="ct/day.js?v=134"></script>
+<script src="ct/core.js?v=134"></script>
+<script src="ct/live.js?v=134"></script>
+<script src="ct/proof.js?v=134"></script>
+<script src="ct/trip.js?v=134"></script>
+<script src="ct/stock.js?v=134"></script>
+<script src="ct/dash.js?v=134"></script>
+<script src="ct/flow.js?v=134"></script>
+<script src="ct/xlsx.js?v=134"></script>
+<script src="ct/lab.js?v=134"></script>
+<script src="ct/mcp.js?v=134"></script>
+<script src="ct/studio.js?v=134"></script>
 </body>
 </html>

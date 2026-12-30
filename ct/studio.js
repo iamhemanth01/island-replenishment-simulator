@@ -67,16 +67,45 @@
   function signIn(id) { S.role = id; CT.save('role', id); CT.log('Signed in as ' + CT.roleName(id), null, { quiet: true, kind: 'Access', place: CT.roleOf(id).site }); setTab(S.tab); }
   function openSettings(v) { setView = v; CT.setTab('settings'); window.scrollTo(0, 0); }
   CT.openSettings = openSettings;
+  // ---------- connected systems (MCP)
+  var X = window.MCP, mform = {};
+  X.start([
+    { id: 'track', n: 'Vehicle tracking', eg: 'Truck GPS, vessel AIS', gives: 'Where every truck and vessel is now', tools: ['read position', 'read arrival time'], on: true },
+    { id: 'tms', n: 'Transport system (TMS)', eg: 'SAP TM, Oracle OTM', gives: 'Trips, bookings, carriers and freight cost', tools: ['read trips', 'read bookings', 'change booking'], on: true, access: 'ask' },
+    { id: 'wms', n: 'Warehouse system (WMS)', eg: 'Manhattan, SAP EWM', gives: 'Stock in every warehouse and store room', tools: ['read stock', 'read receipts'], on: true },
+    { id: 'erp', n: 'ERP', eg: 'SAP S/4HANA, Oracle', gives: 'Orders, prices and cost', tools: ['read orders', 'read cost', 'post transfer'], on: true, access: 'ask' },
+    { id: 'port', n: 'Port and customs', eg: 'Port community systems', gives: 'Berth times, holds and clearances', tools: ['read berth plan', 'read customs status'], on: false },
+    { id: 'weather', n: 'Weather service', eg: 'Any storm and forecast provider', gives: 'Storm warnings on routes and at ports', tools: ['read forecast', 'read warnings'], on: false },
+    { id: 'carrier', n: 'Carrier messages', eg: 'EDI, carrier portals', gives: 'Delay notices and proof of delivery', tools: ['read messages', 'send question'], on: false, access: 'ask' },
+    { id: 'chat', n: 'Team chat', eg: 'Microsoft Teams, Slack', gives: 'Alerts, sent to your channels', tools: ['post message', 'read replies'], on: false, access: 'ask' }]);
+  function mcpAct(e, main, adm) {
+    var b = e.target, id = b.getAttribute('data-mc') || b.getAttribute('data-md') || b.getAttribute('data-mt') || b.getAttribute('data-mr'), x = id && X.get(id); if (!x || !adm || b.disabled) return !!id; mform.msg = ''; var say = function (t) { CT.log(t, null, { kind: 'Access', place: 'Whole network' }); };
+    if (b.getAttribute('data-mr')) { X.remove(id); say('Removed ' + x.n + ' from the connected systems'); } else if (b.getAttribute('data-md')) { X.set(id, false); say('Disconnected ' + x.n); }
+    else { var first = !!b.getAttribute('data-mc'); x.busy = true; setTimeout(function () { X.set(id, true); say((first ? 'Connected ' : 'Read again from ') + x.n); if (S.tab === 'settings' && setView === 'mcp') renderSettings(main); }, 1900); }
+    renderSettings(main); return true;
+  }
+  // answers that come straight from one connected system: a trip, or the stock in one place
+  function fromSystem(q) {
+    var off = function (id, what) { var n = X.get(id).n; return { t: n + ' is not connected, so I cannot read ' + what + '. The Administrator can connect it in Settings, under Connected systems.', src: 'Connected systems' }; };
+    var m = q.match(/\b([a-z]\d{2}-\d{3}[a-z]?)\b/i);
+    if (m) { if (!X.on('track')) return off('track', 'where it is'); var v = CT.tripsAt(S.hist, T, CT.clock()).filter(function (z) { return z.id.toLowerCase() === m[1].toLowerCase(); })[0]; if (!v) return { t: 'I cannot find ' + m[1].toUpperCase() + ' among today\'s trips.', src: 'Vehicle tracking' };
+      var t = v.trip, done = v.status === 'arrived', day = function (d) { var f = CT.fmtDay(d); return /\d/.test(f) ? 'on ' + f : f.toLowerCase(); }; return { t: CT.modeName(t) + ' ' + v.id + ', ' + NODE[t.from].name + ' to ' + NODE[t.to].name + '.\n• ' + (done ? 'It has arrived.' : v.status === 'planned' ? 'It has not left yet. It is expected ' + day(t.etaDay) + '.' : v.status === 'held' ? 'It is held. It is expected ' + day(t.etaDay) + '.' : 'It is on the way and expected ' + day(t.etaDay) + '.') + (v.late >= 1 ? ' That is ' + v.late + (v.late === 1 ? ' day' : ' days') + ' late.' : done ? '' : ' It is on time.') + '\n• Cargo: ' + CT.num(t.load) + ' cases, ' + money(t.load * NET.econ.price) + '. Carrier: ' + CT.carrierOf(t) + '.', src: X.on('tms') ? 'Vehicle tracking, transport system' : 'Vehicle tracking' }; }
+    var s = q.toLowerCase(), n = /stock|cover|inventor|how (much|many)/.test(s) && nameIn(s, MARKETS); if (!n || /what if|chart|graph|lost/.test(s)) return null; if (!X.on('wms')) return off('wms', 'stock');
+    var st = S.hist.days[T - 1].stock[n.id]; return { t: 'Stock in ' + n.name + ' now:\n' + NET.products.map(function (p) { var z = st[p.id]; return '• ' + p.name + ': ' + (z.onHand < 1 ? 'none' : CT.num(Math.round(z.onHand)) + ' cases, ' + z.daysCover.toFixed(1) + ' days') + (z.inTransit > 0 ? ', and ' + CT.num(Math.round(z.inTransit)) + ' on the way' : ''); }).join('\n'), src: 'Warehouse system' };
+  }
   function renderSettings(main) {
     var adm = CT.can('manage.roles'), html;
-    var tabs = '<section class="card slim"><div class="seg" id="stabs">' + [['roles', 'Roles and access'], ['flows', 'Workflows and human in the loop'], ['log', 'Activity and audit log'], ['ai', 'AI Key setup']].map(function (x) { return '<button data-sv="' + x[0] + '"' + (x[0] === setView ? ' class="on"' : '') + '>' + x[1] + '</button>'; }).join('') + '</div></section>';
+    var tabs = '<section class="card slim"><div class="seg" id="stabs">' + [['roles', 'Roles and access'], ['flows', 'Workflows and human in the loop'], ['log', 'Activity and audit log'], ['mcp', 'Connected systems (MCP)'], ['ai', 'AI Key setup']].map(function (x) { return '<button data-sv="' + x[0] + '"' + (x[0] === setView ? ' class="on"' : '') + '>' + x[1] + '</button>'; }).join('') + '</div></section>';
     if (setView === 'flows') html = CT.flow.settingsHtml();
     else if (setView === 'log') html = CT.flow.logHtml();
+    else if (setView === 'mcp') html = '<section class="card">' + X.html(adm, mform) + '</section>';
     else if (setView === 'roles') html = rolesHtml(adm);
     else html = '<section class="card"><div class="chead"><h2>How the AI works here</h2></div><p class="mut">The AI scans every trip and stock position, tests each possible action in the digital twin, and recommends only what the twin shows will pay back. In this prototype the explanations are written from the twin\'s numbers by built-in wording. With an API key below, a language model writes them from the same numbers. A person always decides (human in the loop, HITL).</p>' + (adm ? '<label class="frow wide"><span>API key for live answers (optional)</span><input id="key" type="password" value="' + esc(S.apiKey) + '" placeholder="Leave empty to use the built-in explanations" autocomplete="off"></label><div class="keyrow"><button class="ghost small" id="keytest" data-kt="1">Test connection</button><span id="keymsg" role="status"></span></div><p class="mut">The test sends one short question and usually costs less than a cent. The key stays in this browser tab\'s memory only. It is never saved and is not in the page\'s code.</p>' : '<p class="mut">Only an administrator can set the copilot\'s API key.</p>') + '</section>' +
       '<section class="card"><div class="chead"><h2>Start fresh</h2></div><p class="mut">Clears today\'s actions, saved scenarios, dashboards, KPI choices, workflow rules, custom roles and role changes.</p><button class="ghost" data-reset="1">Reset</button></section>';
     main.innerHTML = tabs + html; showKey();
+    main.onsubmit = function (e) { if (e.target.id !== 'mform') return; e.preventDefault(); var n = $('#mname').value, u = $('#murl').value, er = adm ? X.add(n, u) : 'Your role cannot add a system.'; mform = er ? { name: n, url: u, msg: er, bad: true } : { msg: n.trim() + ' was added. It needs a sign-in before it can be used.' }; if (!er) CT.log('Added the MCP server ' + n.trim(), null, { kind: 'Access', place: 'Whole network' }); renderSettings(main); if (er) $('#mname').focus(); };
     main.onchange = function (e) {
+      var mx = e.target.getAttribute('data-mx'); if (mx) { if (adm) { X.get(mx).access = e.target.value; CT.log('Changed access for ' + X.get(mx).n + ' to ' + (e.target.value === 'ask' ? 'read, and write after approval' : 'read only'), null, { kind: 'Access', place: 'Whole network' }); } return; }
       if (CT.flow.logEvent(e)) return; if (CT.flow.settingsEvent(e)) { renderSettings(main); return; }
       var p = e.target.getAttribute('data-perm'), rf = e.target.getAttribute('data-rf'), rp = e.target.getAttribute('data-rp');
       if (rf === 'from') { roleForm.from = e.target.value; roleForm.perms = CT.clone(S.perms[e.target.value] || {}); renderSettings(main); $('[data-rf=from]').focus(); return; }
@@ -88,7 +117,8 @@
     main.onclick = function (e) {
       var sv = e.target.getAttribute('data-sv'), ra = e.target.getAttribute('data-ra');
       if (e.target.getAttribute('data-kt')) { if (adm && S.apiKey) testKey(); return; }
-      if (sv) { setView = sv; roleForm = null; renderSettings(main); return; }
+      if (mcpAct(e, main, adm)) return;
+      if (sv) { mform = {}; setView = sv; roleForm = null; renderSettings(main); return; }
       if (ra) { roleAct(ra, main); return; }
       if (CT.flow.logEvent(e)) return;
       if (CT.flow.settingsEvent(e)) { renderSettings(main); return; }
@@ -223,10 +253,18 @@
       });
     });
   }
+  var asking = false;
   function ask(q) {
-    q = q.trim(); if (!q) return;
+    q = q.trim(); if (!q || asking) return;
     addMsg('q', q); CT.log('Asked the copilot: "' + q + '"', null, { quiet: true, kind: 'Copilot' });
-    var note = function (t) { t = t.replace(/\s*\n+\s*/g, ' '); CT.log('Answered: ' + (t.length > 160 ? t.slice(0, 157) + '...' : t), 'AI copilot', { quiet: true, kind: 'Copilot' }); }, done = command(q);
+    var note = function (t) { t = t.replace(/\s*\n+\s*/g, ' '); CT.log('Answered: ' + (t.length > 160 ? t.slice(0, 157) + '...' : t), 'AI copilot', { quiet: true, kind: 'Copilot' }); };
+    // a short pause, so it is clear that the copilot is working on it
+    var hold = addMsg('a', 'Thinking…'); hold.classList.add('dots'); asking = true;
+    setTimeout(function () { asking = false; hold.remove(); answer(q, note); }, 1900);
+  }
+  function answer(q, note) {
+    var sys = fromSystem(q); if (sys) { note(sys.t); addMsg('a', sys.t, 'From: ' + sys.src); return; }
+    var done = command(q);
     if (done) { note(done); addMsg('a', done, 'AI action · run in the digital twin'); return; }
     if (!S.apiKey) { note(engineAnswer(q)); addMsg('a', engineAnswer(q), 'AI answer · from the digital twin\'s numbers'); return; }
     var wait = addMsg('a', 'Thinking…', 'AI answer · written by the language model');
@@ -238,7 +276,7 @@
     var qs = ['What should I decide first?', 'How will today end on fill rate?', 'What if Kingston closes for 3 weeks and island demand rises 20%?', 'Add a chart of late deliveries'];
     $('#suggest').innerHTML = qs.map(function (x) { return '<button class="ghost small">' + x + '</button>'; }).join('');
     $('#suggest').onclick = function (e) { if (e.target.tagName === 'BUTTON') ask(e.target.textContent); };
-    $('#askForm').onsubmit = function (e) { e.preventDefault(); ask($('#q').value); $('#q').value = ''; };
+    $('#askForm').onsubmit = function (e) { e.preventDefault(); if (asking) return; ask($('#q').value); $('#q').value = ''; };
     $('#askBtn').onclick = function () { CT.closeTrip(); $('#alerts').classList.remove('open'); $('#activity').classList.remove('open'); $('#drawer').classList.add('open'); $('#drawer').setAttribute('aria-hidden', 'false'); };
     $('#closeDrawer').onclick = function () { $('#drawer').classList.remove('open'); $('#drawer').setAttribute('aria-hidden', 'true'); };
     addMsg('a', 'Ask about today, ask "what if" to run a scenario in the digital twin, or ask me to add a chart to your dashboard.', 'AI copilot');

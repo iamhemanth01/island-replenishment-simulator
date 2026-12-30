@@ -446,7 +446,8 @@
   // ---- "show late deliveries by carrier": finds the measure, the region and the period in plain words
   var WORDS = [[/carrier|haulier/, 'carrier_score'], [/(why|cause|reason).*(lost|sale|stock.?out)|lost.*(why|cause|reason)/, 'lost_cause'], [/(where|why|stage|customs).*(late|delay|time)|customs/, 'delay_stage'], [/lost.*week|week.*lost/, 'lost_cause'], [/lost|missed sale/, 'lost_market'], [/otif|in full/, 'otif_week'], [/on.?time/, 'ontime_week'], [/how late|days late/, 'delay_dist'], [/late|delay/, 'late_dest'], [/product|group/, 'fill_group'], [/fill.*(place|location|city|island|market)|(place|location|market).*fill/, 'fill_heat'], [/how full|load|utili[sz]ation|empty/, 'load_mode'], [/fill|service level/, 'fill_week'], [/freight|spend/, 'freight_mode'], [/cost/, 'cost_week'], [/excess|too much|cash|above plan/, 'excess'], [/plan/, 'stock_plan'], [/days of stock|stock.*(week|time|trend)|cover.*time/, 'dos_day'], [/spread|how many days/, 'cover_dist'], [/cover|short|run out|low stock/, 'cover_heat'], [/stock|inventor/, 'stock_where'], [/sales|revenue/, 'sales_week']];
   WORDS.unshift([/scorecard|perform|compare.*(location|place)|how (is|are|did) .*(doing|perform)/, 'place_score'], [/carbon|co2|emission/, 'co2_week'], [/turn/, 'turns_place'], [/at risk/, 'risk_place'], [/off plan|against plan by (place|location)/, 'plan_place'], [/(demand|sales).*plan/, 'sales_plan'], [/how long.*short|shortage/, 'short_len'], [/cost.*(place|location|city|island)/, 'cost_place'], [/truck.*(week|trend)/, 'load_week'], [/lost.*product/, 'lost_product'], [/cash.*week|cash in stock/, 'cash_week'], [/share of stock|mix/, 'mix_share']);
-  function ask(q) {
+  function ask(q) {                                                // used by the copilot: adds the chart to the open dashboard
+    flt = null; sq = ''; job++; busy = '';
     if (!CT.can('edit.dashboards')) return (said = 'Your role cannot change dashboards.');
     var s = q.toLowerCase(), id = null, D = curDash(), extra = []; WORDS.forEach(function (w) { if (!id && w[0].test(s)) id = w[1]; });
     if (!id && (/compare|how (is|are|did)/.test(s) || MARKETS.some(function (m) { return s.indexOf(m.name.toLowerCase()) >= 0; }))) id = 'place_score';
@@ -457,6 +458,56 @@
     var was = D.tiles.some(function (t) { return t.m === id; }), view = /\btable\b/.test(s) ? 'table' : (/\bnumber\b/.test(s) ? 'number' : 'chart');
     if (was) D.tiles.forEach(function (t) { if (t.m === id && view !== 'chart') t.v = view; }); else D.tiles.unshift({ m: id, v: view, w: 1 });
     CT.log('Asked for a chart: "' + q + '"', null, { quiet: true, kind: 'Analytics', place: F.at.length ? regName() : undefined }); fresh = id; saveDash(); return (said = '"' + METRICS[id].name + '" ' + (was ? 'is already on ' : 'was added to ') + D.name + (extra.length ? ', with the ' + extra.join(' and the ') : '') + '. ' + METRICS[id].get().note);
+  }
+  // ---- plain-English search: reads the topic, the places and the dates, and shows the charts that fit
+  var flt = null, sq = '', adv = false, EG = ['Why did we lose sales in Mexico?', 'Late deliveries to the islands, last 7 days', 'Cost to serve by location, last 30 days', 'Days of stock in Jamaica and Barbados'];
+  var TOPICS = [
+    ['lost sales', /\blost\b|\bloss(es)?\b|\blos(e|ing)\b|missed sales|stock.?outs?|out of stock|ran out|shortages?/, ['lost_cause', 'lost_market', 'lost_product', 'short_len']],
+    ['carbon', /carbon|co2|emissions?/, ['co2_week']], ['sales at risk', /at risk|\brisk/, ['risk_place', 'cover_heat']],
+    ['carriers', /carriers?|hauliers?/, ['carrier_score', 'delay_stage', 'ontime_week']], ['on time in full', /otif|in full/, ['otif_week', 'region_otif']],
+    ['late deliveries', /\blate\b|delay\w*|on.?time|punctual\w*/, ['ontime_week', 'late_dest', 'delay_stage', 'delay_dist', 'carrier_score']],
+    ['vehicle fill', /how full|truck (fill|load)|\bload\w*|half.?empty|utili[sz]\w*/, ['load_week', 'load_mode']], ['fill rate', /fill.?rate|\bfill\b|service( level)?/, ['fill_week', 'fill_heat', 'fill_group']],
+    ['cost', /\bcosts?\b|freight|spend\w*|expens\w*/, ['cost_week', 'cost_place', 'freight_mode']], ['cash in stock', /cash|excess|too much stock|overstock\w*/, ['cash_week', 'excess']], ['stock turns', /\bturn(s|over)?\b/, ['turns_place']],
+    ['days of stock', /days of (stock|cover)|\bcover\b|running out|run out|low stock/, ['dos_day', 'dos_place', 'cover_heat', 'cover_dist']], ['the plan', /against plan|off plan|versus plan|vs plan|\bplan\b/, ['sales_plan', 'stock_plan', 'plan_place', 'excess']],
+    ['stock', /stock|inventor\w*/, ['stock_where', 'stock_plan', 'dos_place', 'cover_heat', 'mix_share']], ['performance', /scorecard|perform\w*|compar\w*|how (is|are|did|was)\b/, ['place_score', 'otif_week', 'fill_week']], ['demand and sales', /demand|sales|sold|sell\w*|revenue/, ['sales_week', 'sales_plan', 'plan_place']]];
+  var RWORD = { MX: 'mexico(?! city)|mexican', CO: 'colombia|colombian', ISL: 'islands?|caribbean' }, MN = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'], NW = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, ten: 10, fourteen: 14, thirty: 30 };
+  function swapped(a, b) { if (a.length !== b.length) return false; for (var i = 0; i < a.length - 1; i++) if (a[i] !== b[i]) return a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2); return false; }      // two letters the wrong way round
+  function off1(a, b) { if (Math.abs(a.length - b.length) > 1) return false; var i = 0, j = 0, e = 0; while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; continue; } if (++e > 1) return false; if (a.length > b.length) i++; else if (a.length < b.length) j++; else { i++; j++; } } return e + (a.length - i) + (b.length - j) <= 1; }
+  function parse(q) {
+    var fold = function (x) { return x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }, names = MARKETS.map(function (m) { return { id: m.id, n: fold(m.name) }; }).sort(function (a, b) { return b.n.length - a.n.length; });
+    var words = ['mexico', 'colombia', 'islands', 'carriers', 'deliveries', 'inventory'].concat(names.map(function (x) { return x.n; }).filter(function (x) { return x.indexOf(' ') < 0; }));
+    var s = ' ' + fold(q).replace(/[’`]/g, '\'').replace(/[?!.,;]/g, ' ').replace(/\b[a-z]{5,}\b/g, function (w) { if (words.indexOf(w) >= 0) return w; for (var i = 0; i < words.length; i++) if (words[i][0] === w[0] && words[i].length > 4 && (off1(w, words[i]) || swapped(w, words[i]))) return words[i]; return w; }).replace(new RegExp('\\b(' + Object.keys(NW).join('|') + ')\\b(?=\\s+(weeks?|days?|months?))', 'g'), function (w) { return NW[w]; }) + ' ';
+    var o = { at: [], r: null, days: 0, topic: '', ms: [], note: '' }, cut = s.search(/\b(except|excluding|without|but not|other than)\b/), inn = cut < 0 ? s : s.slice(0, cut), out = cut < 0 ? '' : s.slice(cut);
+    function find(t) { var ids = []; names.forEach(function (x) { var e = new RegExp('\\b' + x.n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b'); if (e.test(t)) { ids.push(x.id); t = t.replace(e, ' '); } }); REG.forEach(function (g) { if (new RegExp('\\b(?:' + RWORD[g[0]] + ')\\b').test(t)) group(g[0]).forEach(function (id) { if (ids.indexOf(id) < 0) ids.push(id); }); }); return ids; }
+    var a = find(inn), b = find(out); if (b.length) a = (a.length ? a : MARKETS.map(function (m) { return m.id; })).filter(function (id) { return b.indexOf(id) < 0; }); o.at = a.length === MARKETS.length ? [] : a;
+    var m, now = CT.dateOf(T), dn = function (d) { return T + Math.round((d - now) / 864e5); }, set = function (x, y) { x = Math.max(1, x); y = Math.min(T - 1, y); if (y < x) { o.note = 'I have figures from ' + wlabel([0, 1]) + ' to ' + wlabel([0, T - 1]) + ', so I kept the last 14 days.'; return; } if (y - x < 2) { x = Math.max(1, y - 2); y = Math.min(T - 1, x + 2); o.note = 'The shortest period is 3 days, so I show 3.'; } o.r = [x, y]; }, last = function (n) { if (n > T - 1) o.note = 'I have ' + (T - 1) + ' days of history, so I show all of them.'; n = Math.min(n, T - 1); if ([7, 14, 30].indexOf(n) >= 0) o.days = n; else set(T - n, T - 1); };
+    var date = function (d, mm) { var mo = mm ? MN.indexOf(mm.slice(0, 3)) : now.getMonth(), y = now.getFullYear(), x = new Date(y, mo, +d, 12); if (dn(x) > 0 && x > now) x = new Date(mm ? y - 1 : y, mm ? mo : mo - 1, +d, 12); return dn(x); }, MR = '(' + MN.join('|') + ')[a-z]*';
+    if ((m = s.match(new RegExp('(\\d{1,2})(?:st|nd|rd|th)?\\s*(?:' + MR + ')?\\s*(?:to|-|until|and)\\s*(\\d{1,2})(?:st|nd|rd|th)?\\s+' + MR)))) set(date(m[1], m[2] || m[4]), date(m[3], m[4]));
+    else if ((m = s.match(new RegExp('since\\s+(\\d{1,2})(?:st|nd|rd|th)?\\s+' + MR)))) set(date(m[1], m[2]), T - 1);
+    else if ((m = s.match(/(\d{1,3})\s*(day|week|month)s?\b/)) && +m[1] > 0) last(+m[1] * { day: 1, week: 7, month: 30 }[m[2]]); else if (/yesterday/.test(s)) set(T - 1, T - 1); else if (/(last|past|this) week/.test(s)) last(7); else if (/fortnight/.test(s)) last(14); else if (/(last|past) month/.test(s)) last(30); else if (/this month/.test(s)) set(T - now.getDate() + 1, T - 1);
+    else MN.forEach(function (n, i) { if (!o.r && !o.note && new RegExp('\\b(in|for|during) ' + n + '[a-z]*\\b').test(s)) { var y = now.getFullYear() - (i > now.getMonth() ? 1 : 0); set(dn(new Date(y, i, 1, 12)), dn(new Date(y, i + 1, 0, 12))); } });
+    for (var i = 0; i < TOPICS.length; i++) if (TOPICS[i][1].test(s)) { o.topic = TOPICS[i][0]; o.ms = TOPICS[i][2].slice(); break; }
+    var by = /by (location|place|city|island|market|region|country)/.test(s) ? /place|market|heat|dest|region|where/ : /by (product|group)/.test(s) ? /product|group|share/ : /by (day|week)|over time|trend/.test(s) ? /week|day/ : /by carrier/.test(s) ? /carrier/ : null, keep = by ? o.ms.filter(function (k) { return by.test(k); }) : []; if (keep.length) o.ms = keep; o.ms = o.ms.filter(function (k) { return METRICS[k]; });
+    if (!o.ms.length && o.at.length && o.at.length < 4 && !o.r && !o.days) { o.topic = 'performance'; o.ms = ['place_score', 'otif_week', 'fill_week']; }
+    o.ok = !!(o.at.length || o.r || o.days || o.ms.length || o.note); return o;
+  }
+  function smart(q) {
+    var o = parse(q); sq = q; if (!o.ok) return (said = 'I did not understand that. Try a topic, a place or a period, such as “late deliveries in Mexico, last 7 days”.');
+    setAt(o.at.length ? o.at : MARKETS.map(function (m) { return m.id; })); F.days = o.days || 14; custom = o.r; flt = o.ms.length ? { ms: o.ms, topic: o.topic } : null; editing = false; openAt = openCal = false;
+    CT.log('Searched analytics: "' + q + '"', null, { quiet: true, kind: 'Analytics', place: F.at.length ? regName() : undefined }); return (said = o.note);
+  }
+  // the search takes about 2 seconds and shows what it is doing
+  var busy = '', job = 0, WAIT = 1900;
+  function search(q, main) {
+    var me = ++job; sq = q; said = ''; busy = 'Reading your question…'; render(main); $('#askq').focus();
+    setTimeout(function () { if (me === job && $('#anStep')) $('#anStep').textContent = busy = 'Finding the charts that answer it…'; }, WAIT * 0.5);
+    setTimeout(function () { if (me !== job) return; busy = ''; smart(q); saveDash(); if (S.tab === 'analytics' && $('#askq')) { render(main); $('#askq').focus(); } }, WAIT);
+  }
+  function tagsHtml() {
+    if (busy) return '<div class="stags" role="status"><span class="dots" id="anStep">' + busy + '</span></div>';
+    var t = [], add = function (k, n) { t.push('<span class="stag">' + esc(n) + '<button type="button" data-rm="' + k + '" aria-label="Remove ' + esc(n) + '">&times;</button></span>'); }, w = whole();
+    if (flt) add('topic', cap(flt.topic)); if (F.at.length) { if (w) add('at', w[1]); else if (F.at.length <= 6) F.at.forEach(function (id) { add('l:' + id, NODE[id].name); }); else add('at', F.at.length + ' locations'); } if (custom || F.days !== 14) add('time', custom ? dates(custom) : 'Last ' + F.days + ' days');
+    return t.length ? '<div class="stags"><span class="mut">' + (flt ? flt.ms.length + (flt.ms.length === 1 ? ' chart' : ' charts') + ' for' : 'Showing') + '</span>' + t.join('') + '<button type="button" class="slink" data-rm="all">Clear all</button></div>' : '<div class="stags">' + EG.map(function (x) { return '<button type="button" class="seg1" data-eg="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div>';
   }
   var openAt = false, openCal = false, pick = [];
   function calHtml() {
@@ -476,9 +527,12 @@
   }
   function render(main) {
     var D = curDash(), g = CT.guard('edit.dashboards'), r = range(); measure(main); CT.dash.main = main;
-    main.innerHTML = '<section class="card slim"><div class="dbar"><div class="tools"><b>Showing</b>' + '<div class="seg">' + PER.map(function (p) { return '<button data-per="' + p[0] + '"' + (!custom && F.days === p[0] ? ' class="on"' : '') + '>' + p[1].replace('Last ', '') + '</button>'; }).join('') + '</div><div class="locs"><button type="button" class="ghost small' + (custom ? ' sel' : '') + '" data-cal="open" aria-expanded="' + openCal + '">' + (custom ? dates(custom) : 'Choose dates') + ' &#9662;</button>' + (openCal ? calHtml() : '') + '</div>' + pickerHtml() + '</div><span class="mut">' + dates(r) + ', ' + span() + ' days' + '</span></div></section>' +
-      '<section class="card slim"><div class="dbar"><div class="seg" id="dtabs">' + dash.list.map(function (x) { return '<button data-d="' + x.id + '"' + (x.id === D.id ? ' class="on"' : '') + '>' + esc(x.name) + '</button>'; }).join('') + '</div><form class="tools askc" id="askc"><input type="text" id="askq" placeholder="Ask: late deliveries by carrier" aria-label="Ask for a chart"' + g + '><button class="primary small"' + g + '>Show</button><button type="button" class="ghost small" data-da="edit"' + g + '>' + (editing ? 'Done' : 'Edit') + '</button></form></div>' + (said ? '<p class="said" role="status">' + esc(said) + '</p>' : '') + '</section>' + (editing ? editHtml(D) : '') +
-      '<div class="dgrid">' + (D.tiles.length ? D.tiles.map(function (t, i) { return tileHtml(t, i, D.tiles.length); }).join('') : '<section class="card w2"><p class="mut">This dashboard is empty. Ask for a chart above, or select Edit to pick one.</p></section>') + '</div>' +
+    var tiles = flt ? flt.ms.map(function (k) { return { m: k, v: 'chart', w: /score$/.test(k) ? 2 : 1 }; }) : D.tiles;
+    main.innerHTML = '<section class="card slim ansearch"><div class="dbar"><div><b>Analytics</b> <span class="mut">' + esc(cap(regName())) + ' · ' + dates(r) + ', ' + span() + ' days</span></div><button type="button" class="ghost small" data-adv="1" aria-expanded="' + adv + '">' + (adv ? 'Hide filters' : 'Filters') + '</button></div>' +
+      '<form class="smart" id="askc"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5"/><path d="M12.3 12.3 17 17"/></svg><input type="text" id="askq" maxlength="160" autocomplete="off" placeholder="Search in plain English: late deliveries in Mexico, last 7 days" aria-label="Search analytics in plain English" value="' + esc(sq) + '"><button class="primary">Search</button></form>' + tagsHtml() + (said ? '<p class="said" role="status">' + esc(said) + '</p>' : '') +
+      (adv ? '<div class="dbar advrow"><div class="tools"><b>Showing</b><div class="seg">' + PER.map(function (p) { return '<button data-per="' + p[0] + '"' + (!custom && F.days === p[0] ? ' class="on"' : '') + '>' + p[1].replace('Last ', '') + '</button>'; }).join('') + '</div><div class="locs"><button type="button" class="ghost small' + (custom ? ' sel' : '') + '" data-cal="open" aria-expanded="' + openCal + '">' + (custom ? dates(custom) : 'Choose dates') + ' &#9662;</button>' + (openCal ? calHtml() : '') + '</div>' + pickerHtml() + '</div></div>' : '') +
+      '<div class="dbar tabrow"><div class="seg" id="dtabs">' + dash.list.map(function (x) { return '<button data-d="' + x.id + '"' + (!flt && x.id === D.id ? ' class="on"' : '') + '>' + esc(x.name) + '</button>'; }).join('') + '</div>' + (flt ? '' : '<button type="button" class="ghost small" data-da="edit"' + g + '>' + (editing ? 'Done' : 'Edit') + '</button>') + '</div></section>' + (editing && !flt ? editHtml(D) : '') +
+      '<div class="dgrid' + (busy ? ' wait' : '') + '"' + (busy ? ' aria-busy="true"' : '') + '>' + (tiles.length ? tiles.map(function (t, i) { return tileHtml(t, i, tiles.length); }).join('') : '<section class="card w2"><p class="mut">This dashboard is empty. Search above, or select Edit to add a chart.</p></section>') + '</div>' +
       '<p class="mut anfoot">Charts follow the dates and locations above, except those marked today. Periods of three weeks or longer are shown by week, shorter ones by day. When 2 to 5 locations are chosen, trends show a line for each. Cost to serve for chosen locations includes the leg into the hub, but not the stock held there. On time in full is the share of daily orders, one for each product in each place, supplied complete the same day. A lost sale is put down to a late delivery when one was overdue there that day, then to a promotion or demand jump, and otherwise to planned stock.</p>';
     said = ''; var hot = fresh && main.querySelector('[data-tile="' + fresh + '"]'); fresh = null; if (hot) hot.scrollIntoView({ block: 'center', behavior: 'smooth' });
     var again = function () { saveDash(); render(main); };
@@ -487,10 +541,13 @@
       REG.forEach(function (g) { var b = main.querySelector('[data-lg="' + g[0] + '"]'); if (!b) return; var a = boxes().filter(function (z) { return regionOf(z.getAttribute('data-lo')) === g[0]; }), k = a.filter(function (z) { return z.checked; }).length; b.checked = k === a.length; b.indeterminate = k > 0 && k < a.length; });
     }; count();
     main.onkeydown = function (e) { if (e.key === 'Escape' && (openAt || openCal)) { var w = openAt ? 'data-loc' : 'data-cal'; openAt = openCal = false; render(main); main.querySelector('[' + w + '="open"]').focus(); } };
-    $('#askc').onsubmit = function (e) { e.preventDefault(); var q = $('#askq').value.trim(); if (!q) return; ask(q); again(); };
+    $('#askc').onsubmit = function (e) { e.preventDefault(); var q = $('#askq').value.trim(); if (!q) return; search(q, main); };
     main.onclick = function (e) {
       var t = e.target, x; if (t.disabled) return;
-      if (t.getAttribute('data-d')) { dash.cur = t.getAttribute('data-d'); var y = window.scrollY; again(); window.scrollTo(0, y); return; }
+      if (t.getAttribute('data-adv')) { adv = !adv; openAt = openCal = false; render(main); main.querySelector('[data-adv]').focus(); return; }
+      if ((x = t.getAttribute('data-eg'))) { search(x, main); return; }
+      if ((x = t.getAttribute('data-rm'))) { if (x === 'all' || x === 'topic') flt = null; if (x === 'all' || x === 'at') F.at = []; if (x === 'all' || x === 'time') { F.days = 14; custom = null; } if (x.slice(0, 2) === 'l:') F.at = F.at.filter(function (id) { return id !== x.slice(2); }); sq = ''; again(); $('#askq').focus(); return; }
+      if (t.getAttribute('data-d')) { job++; busy = ''; flt = null; sq = ''; dash.cur = t.getAttribute('data-d'); var y = window.scrollY; again(); window.scrollTo(0, y); return; }
       if ((x = t.closest('[data-full]'))) { openFull(x.getAttribute('data-full')); return; }
       if ((x = t.getAttribute('data-per'))) { F.days = +x; custom = null; openCal = false; again(); return; }
       if ((x = t.getAttribute('data-day'))) { var no = +x; pick = pick.length === 1 ? [Math.min(pick[0], no), Math.max(pick[0], no)] : [no]; render(main); main.querySelector('[data-day="' + no + '"]').focus(); return; }
@@ -518,6 +575,6 @@
       if (g) { boxes().forEach(function (b) { if (regionOf(b.getAttribute('data-lo')) === g) b.checked = e.target.checked; }); count(); } else if (e.target.getAttribute('data-lo')) count(); else if (i !== null) { D.tiles[+i].v = e.target.value; again(); }
     };
   }
-  CT.dash = { setDates: function (r) { custom = r; }, TEMPLATES: TEMPLATES, setAt: setAt, group: group, costAt: costAt, costAll: costAll, planned: planned, carbon: carbon, METRICS: METRICS, render: render, ask: ask, cur: curDash, F: F, sales: sales, cost: cost, due: due, range: range, before: before, holding: holding, carriers: carriers, weeks: weeks };
+  CT.dash = { parse: parse, smart: smart, setDates: function (r) { custom = r; }, TEMPLATES: TEMPLATES, setAt: setAt, group: group, costAt: costAt, costAll: costAll, planned: planned, carbon: carbon, METRICS: METRICS, render: render, ask: ask, cur: curDash, F: F, sales: sales, cost: cost, due: due, range: range, before: before, holding: holding, carriers: carriers, weeks: weeks };
   var rz = 0; if (window.addEventListener) window.addEventListener('resize', function () { clearTimeout(rz); rz = setTimeout(function () { var m = CT.dash.main; if (S.tab === 'analytics' && m && !document.getElementById('anfull') && Math.abs(m.clientWidth - lastW) > 8) render(m); }, 200); });
 })();

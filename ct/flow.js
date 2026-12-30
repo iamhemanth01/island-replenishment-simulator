@@ -46,25 +46,50 @@
   function mine() { return all().filter(function (a) { return S.role === 'admin' || a.to.indexOf(S.role) >= 0; }); }
   function count(trig) { var n = 0; rules.forEach(function (r) { if (r.on && r.trig === trig) n += find(r).length; }); return n; }
 
+  // ---------------------------------------------------------------- live updates: one every 45 seconds, an alert and a notification in turn
+  var fed = [], popN = 0, popOn = true, popT = 0, popA = null, EVERY = 45000;
+  // notifications come from today's own trips and figures
+  function notes() {
+    var L = [], put = function (id, t, s, open) { L.push({ id: 'n:' + id, rule: 'Notification', sev: 'Low', to: null, title: t, text: t + '. ' + s, sub: s, open: open }); }, V = CT.tripsAt(S.hist, T, CT.clock()), nm = function (v) { return CT.modeName(v.trip) + ' ' + v.id; };
+    var ok = V.filter(function (v) { return v.status !== 'arrived' && v.status !== 'planned' && v.status !== 'held' && v.late < 1; }), done = V.filter(function (v) { return v.status === 'arrived' && v.trip.milestones.arrived.actual === T; }), k = CT.live.todayKpis();
+    for (var i = 0; i < 4; i++) {
+      var a = done[(i * 3) % (done.length || 1)], b = ok[(i * 5) % (ok.length || 1)], q = k[i % k.length];
+      if (a) put('d' + a.id, nm(a) + ' has arrived in ' + NODE[a.trip.to].name, money(a.trip.load * price) + ' of goods from ' + NODE[a.trip.from].name + '.', { tab: 'trips' });
+      if (b) put('o' + b.id, nm(b) + ' is on time', 'It is expected in ' + NODE[b.trip.to].name + ' ' + (/\d/.test(CT.fmtDay(b.trip.etaDay)) ? 'on ' : '') + dayIn(b.trip.etaDay) + '.', { trip: b.id });
+      put('k' + q.id, q.lab + ': ' + q.val, q.tgt + '.', { tab: 'tower' });
+    }
+    return L.filter(function (x, i) { return L.findIndex(function (y) { return y.id === x.id; }) === i; });
+  }
+  function firePop() {
+    if (!popOn || document.hidden || !$('#pop')) return; var n = popN++, al = mine(), a;
+    if (n % 2 === 0 && al.length) { a = al[(n / 2) % al.length]; a = { id: a.id, sev: a.sev, title: a.rule, text: a.text, sub: a.text.replace(/^(AI recommendation waiting|Predicted): (.)/, function (m, k, c) { return c.toUpperCase(); }), open: a.open, alert: true }; } else { var N = notes(); a = N[Math.floor(n / 2) % N.length]; a.at = CT.fmtTime(CT.clock()); fed = [a].concat(fed.filter(function (x) { return x.id !== a.id; })).slice(0, 12); delete seen[a.id]; }
+    popA = a; $('#pop').className = 'pop show ' + (a.alert ? a.sev.toLowerCase() : 'info'); $('#pop').innerHTML = '<p class="pk">' + (a.alert ? 'Alert · ' + a.sev : 'Notification') + '</p><p><b>' + esc(a.title) + '</b></p><p class="mut">' + esc(a.sub) + '</p><div class="tools"><button class="primary small" id="popView">View</button><button class="ghost small" id="popNo">Dismiss</button></div>'; clearTimeout(popT); popT = setTimeout(hidePop, 12000); refresh();
+  }
+  function hidePop(now) { clearTimeout(popT); var p = $('#pop'); if (now !== true && (p.contains(document.activeElement) || p.matches(':hover'))) { popT = setTimeout(hidePop, 4000); return; } p.className = 'pop'; }
+  function openIt(a) {
+    var o = a.open; seen[a.id] = true; CT.log('Opened the ' + (a.to === null ? 'notification' : 'alert') + ': ' + (a.text || a.sub), null, { quiet: true, kind: 'Viewing' });
+    S.sel = { trip: o.trip || null, node: o.node || null, decision: o.decision || null };
+    if (o.decision) { var it = CT.live.decisions().all.filter(function (x) { return x.key === o.decision; })[0]; if (it) { S.sel.trip = it.kind === 'trip' ? it.trip.id : null; S.sel.node = it.kind === 'stock' ? it.node : null; } }
+    $('#alerts').classList.remove('open'); CT.setTab(o.tab && CT.can('view.' + o.tab) !== false ? o.tab : 'tower');
+  }
+  function list0() { return fed.concat(mine()); }
+
   // ---------------------------------------------------------------- alerts panel
   function refresh() {
     if (!$('#alertBtn')) return;
-    var list = mine(), unread = list.filter(function (a) { return !seen[a.id]; }).length;
+    var list = list0(), unread = list.filter(function (a) { return !seen[a.id]; }).length;
     $('#alertBtn').innerHTML = 'Alerts' + (unread ? ' <span class="badge">' + unread + '</span>' : '');
     if ($('#alerts').classList.contains('open')) draw(list);
   }
   function draw(list) {
-    list = list || mine();
+    list = list || list0();
     $('#alertList').innerHTML = list.length ? list.map(function (a, i) {
       return '<div class="alert ' + a.sev.toLowerCase() + (seen[a.id] ? ' read' : '') + '"><div class="ah"><span class="pill sev-' + a.sev.toLowerCase() + '">' + a.sev + '</span><span class="mut">' + a.at + ' · ' + esc(a.rule) + '</span></div><p>' + esc(a.text) + '</p>' +
-        '<div class="af"><span class="mut">Sent to ' + esc(names(a.to, WHO())) + ' · ' + esc(names(a.ch, CH)) + '</span><button class="ghost small" data-open="' + i + '">Open</button></div></div>';
+        '<div class="af"><span class="mut">' + (a.to ? 'Sent to ' + esc(names(a.to, WHO())) + ' · ' + esc(names(a.ch, CH)) : 'For information') + '</span><button class="ghost small" data-open="' + i + '">Open</button></div></div>';
     }).join('') : '<p class="mut">No alerts for your role right now. Alert rules are set in Settings, under Workflows.</p>';
     $('#alertList').onclick = function (e) {
       var i = e.target.getAttribute('data-open'); if (i === null) return;
-      var a = list[+i], o = a.open; seen[a.id] = true; CT.log('Opened the alert: ' + a.text, null, { quiet: true, kind: 'Viewing' });
-      S.sel = { trip: o.trip || null, node: o.node || null, decision: o.decision || null };
-      if (o.decision) { var it = CT.live.decisions().all.filter(function (x) { return x.key === o.decision; })[0]; if (it) { S.sel.trip = it.kind === 'trip' ? it.trip.id : null; S.sel.node = it.kind === 'stock' ? it.node : null; } }
-      $('#alerts').classList.remove('open'); CT.setTab('tower');
+      openIt(list[+i]);
     };
   }
   // ---------------------------------------------------------------- activity: one log for every screen, and a short confirmation after each action
@@ -125,7 +150,8 @@
     $('#closeLog').onclick = function () { $('#activity').classList.remove('open'); };
     $('#alertBtn').onclick = function () { CT.closeTrip(); $('#activity').classList.remove('open'); $('#drawer').classList.remove('open'); $('#alerts').classList.toggle('open'); draw(); };
     $('#closeAlerts').onclick = function () { $('#alerts').classList.remove('open'); };
-    $('#readAlerts').onclick = function () { mine().forEach(function (a) { seen[a.id] = true; }); refresh(); CT.log('Marked all alerts as read', null, { quiet: true, kind: 'Viewing' }); };
+    $('#pop').onclick = function (e) { if (e.target.id === 'popView') { hidePop(true); openIt(popA); refresh(); } else if (e.target.id === 'popNo') hidePop(true); }; $('#popOn').onchange = function () { popOn = this.checked; if (!popOn) hidePop(true); }; setInterval(firePop, EVERY); CT.pop = { fire: firePop, every: EVERY };
+    $('#readAlerts').onclick = function () { list0().forEach(function (a) { seen[a.id] = true; }); refresh(); CT.log('Marked all alerts as read', null, { quiet: true, kind: 'Viewing' }); };
   }
 
   // ---------------------------------------------------------------- workflow manager (Settings)
