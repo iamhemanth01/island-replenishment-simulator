@@ -49,9 +49,10 @@
     next();
   }
   // last week against plan, for the whole network
+  function level(q, cover) { return cover < q.safety * 0.5 ? 'below' : (cover > q.high * 1.15 ? 'above' : 'on'); }
   function week() {
     var d = [0, 0], sup = [0, 0], c = { below: 0, on: 0, above: 0 };
-    MARKETS.forEach(function (m) { P.forEach(function (p) { var q = CT.planFor(m.id, p.id), o = q.over(7), v = stockOf(m.id)[p.id].daysCover; d[0] += o.actual; d[1] += o.plan; c[v < q.safety * 0.5 ? 'below' : (v > q.high * 1.15 ? 'above' : 'on')]++; }); });
+    MARKETS.forEach(function (m) { P.forEach(function (p) { var q = CT.planFor(m.id, p.id), o = q.over(7), v = stockOf(m.id)[p.id].daysCover; d[0] += o.actual; d[1] += o.plan; c[level(q, v)]++; }); });
     S.hist.trips.forEach(function (t) { var pl = t.milestones.arrived.planned, ac = CT.trip.fact(t.milestones.arrived); if (pl > T - 7 && pl <= T) sup[1] += t.load; if (ac !== null && ac > T - 7) sup[0] += t.load; });
     return { demand: 100 * (d[0] / d[1] - 1), sold: d[0], plan: d[1], supply: 100 * (sup[0] / sup[1] - 1), got: sup[0], due: sup[1], stock: c };
   }
@@ -96,5 +97,5 @@
     $('#sheetBody').scrollTop = 0; box.classList.add('open');
     $('#sheetBody').onclick = function (e) { var a = e.target.closest('[data-sp]'), b = e.target.closest('[data-strip]'); if (a) openStock(node, a.getAttribute('data-sp')); else if (b) CT.openTrip(b.getAttribute('data-strip')); };
   }
-  CT.stock = { week: week, spark: spark, HOLD: HOLD, levels: LV, testLevels: testLevels, shortIn: shortIn, NEED: NEED }; CT.openStock = openStock;
+  CT.stock = { week: week, level: level, spark: spark, HOLD: HOLD, levels: LV, testLevels: testLevels, shortIn: shortIn, NEED: NEED }; CT.openStock = openStock;
 })();

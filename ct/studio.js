@@ -283,7 +283,7 @@
   }
 
   // ================================================================ shell
-  var TABS = [['tower', 'Control tower', 'view.tower'], ['trips', 'Trips', 'view.trips'], ['inventory', 'Inventory (S&OE)', 'view.inventory'], ['simulation', 'Simulation', 'view.simulation'], ['analytics', 'Analytics', 'view.analytics'], ['settings', 'Settings', null]];
+  var TABS = [['tower', 'Control tower', 'view.tower'], ['trips', 'Trips', 'view.trips'], ['inventory', 'Inventory (S&OE)', 'view.inventory'], ['simulation', 'Simulation', 'view.simulation'], ['analytics', 'Analytics', 'view.analytics'], ['data', 'Master data', 'view.data'], ['settings', 'Settings', null]];
   function allowed(tab) { for (var i = 0; i < TABS.length; i++) if (TABS[i][0] === tab) return !TABS[i][2] || CT.can(TABS[i][2]); return false; }
   function renderShell() {
     $('#tabs').innerHTML = TABS.filter(function (t) { return allowed(t[0]); }).map(function (t) { return '<button data-tab="' + t[0] + '"' + (t[0] === S.tab ? ' class="on"' : '') + '>' + t[1] + '</button>'; }).join('');
@@ -297,7 +297,7 @@
     CT.maps.forEach(function (m) { m.destroy(); }); CT.maps = [];
     var main = $('#main'); main.onclick = null; main.onchange = null; main.oninput = null;
     renderShell();
-    ({ tower: CT.views.tower, trips: CT.views.trips, inventory: CT.views.inventory, simulation: renderSim, analytics: CT.dash.render, settings: renderSettings })[tab](main);
+    ({ tower: CT.views.tower, trips: CT.views.trips, inventory: CT.views.inventory, simulation: renderSim, analytics: CT.dash.render, data: CT.views.data, settings: renderSettings })[tab](main);
     CT.flow.refresh();
   }
   function init() {

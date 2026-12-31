@@ -39,6 +39,7 @@
 
   // carriers are made-up names, assigned to lanes so that each lane keeps the same carrier
   var CARRIERS = { 'F-VER': ['Sierra Road Freight', 'Golfo Express'], 'F-CTG': ['Altiplano Carga', 'Costa Norte Transportes'], feeder: ['Tradewind Feeders', 'Leeward Island Lines'], ocean: ['Blue Reef Lines', 'Meridian Ocean'], air: ['Caribair Cargo'] };
+  var CARRIER_NAMES = Object.keys(CARRIERS).reduce(function (a, k) { return a.concat(CARRIERS[k]); }, []);
   function carrierOf(t) {
     var list = t.mode === 'air' ? CARRIERS.air : (t.mode === 'road' ? (CARRIERS[t.from] || CARRIERS['F-VER']) : (t.kind === 'ocean' ? CARRIERS.ocean : CARRIERS.feeder));
     return list[Math.floor(hash01(String(t.laneId || t.to)) * list.length) % list.length];
@@ -58,11 +59,13 @@
     { id: 'view.inventory', name: 'See inventory', group: 'See' },
     { id: 'view.simulation', name: 'See simulations', group: 'See' },
     { id: 'view.analytics', name: 'See analytics', group: 'See' },
+    { id: 'view.data', name: 'See master data', group: 'See' },
     { id: 'act.trips', name: 'Act on trips (expedite, hold, re-route)', group: 'Do' },
     { id: 'act.stock', name: 'Adjust orders and stock', group: 'Do' },
     { id: 'edit.scenarios', name: 'Create and run scenarios', group: 'Do' },
     { id: 'edit.dashboards', name: 'Build dashboards', group: 'Do' },
     { id: 'use.copilot', name: 'Use the copilot', group: 'Do' },
+    { id: 'edit.data', name: 'Upload master data', group: 'Do' },
     { id: 'manage.workflows', name: 'Set up alert and notification rules', group: 'Admin' },
     { id: 'view.audit', name: 'See the full audit log, not only own actions', group: 'Admin' },
     { id: 'manage.roles', name: 'Manage roles and settings', group: 'Admin' }
@@ -73,8 +76,8 @@
     var set = function (ids) { var o = {}; PERMS.forEach(function (p) { o[p.id] = ids.indexOf(p.id) >= 0; }); return o; };
     m.admin = clone(all);
     m.lead = clone(all); m.lead['manage.roles'] = false;
-    m.transport = set(['view.tower', 'view.trips', 'view.inventory', 'view.analytics', 'act.trips', 'use.copilot', 'view.simulation', 'edit.scenarios']);
-    m.inventory = set(['view.tower', 'view.trips', 'view.inventory', 'view.simulation', 'view.analytics', 'act.stock', 'edit.scenarios', 'use.copilot']);
+    m.transport = set(['view.tower', 'view.trips', 'view.inventory', 'view.analytics', 'view.data', 'act.trips', 'use.copilot', 'view.simulation', 'edit.scenarios']);
+    m.inventory = set(['view.tower', 'view.trips', 'view.inventory', 'view.simulation', 'view.analytics', 'view.data', 'act.stock', 'edit.scenarios', 'use.copilot']);
     m.viewer = set(['view.tower', 'view.analytics']);
     return m;
   }
@@ -432,6 +435,6 @@
 
   window.CT = { saveRoles: saveRoles, roleOf: roleOf, ticks: ticks, dateOf: dateOf, NET: NET, ENG: ENG, H: H, TODAY: TODAY, NODE: NODE, C: C, PALETTE: PALETTE, STATUS: STATUS, ROLES: ROLES, PERMS: PERMS, state: state, views: {},
     $: $, clone: clone, esc: esc, money: money, num: num, pct: pct, hash01: hash01, clock: clock, fmtDay: fmtDay, fmtDate: fmtDate, fmtTime: fmtTime, nowText: nowText, load: load, save: save,
-    modeName: modeName, carrierOf: carrierOf, outlook: outlook, futures: futures, averageOf: averageOf, versus: versus, trackStock: trackStock, planFor: planFor, nextPromo: nextPromo, tripRisk: tripRisk, FUTURES: FUTURES, defaultPerms: defaultPerms, can: can, roleName: roleName, log: log, guard: guard, runScenario: runScenario, rerun: rerun, tripsById: tripsById,
+    modeName: modeName, carrierOf: carrierOf, carrierNames: CARRIER_NAMES, outlook: outlook, futures: futures, averageOf: averageOf, versus: versus, trackStock: trackStock, planFor: planFor, nextPromo: nextPromo, tripRisk: tripRisk, FUTURES: FUTURES, defaultPerms: defaultPerms, can: can, roleName: roleName, log: log, guard: guard, runScenario: runScenario, rerun: rerun, tripsById: tripsById,
     windowTotals: windowTotals, tripsAt: tripsAt, lineChart: lineChart, barChart: barChart, dataTable: dataTable, MapView: MapView, mapData: mapData, legend: legend, glyph: glyph, SEED: SEED };
 })();

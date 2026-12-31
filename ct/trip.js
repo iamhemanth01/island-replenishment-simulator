@@ -60,7 +60,7 @@
   function confirmed(v) { return left(v) || S.asked[v.id] || h01('conf' + v.id) > 0.12; }
   var PEOPLE = ['Ana Rivas', 'Luis Ortega', 'Marta Solano', 'Diego Fuentes', 'Camila Duarte', 'Jorge Pena', 'Elena Vargas', 'Pablo Quiroz', 'Rosa Medina'];
   var RECEIVERS = ['K. Thompson', 'S. Baptiste', 'M. Herrera', 'J. Charles', 'L. Morales', 'D. Joseph', 'P. Castillo', 'N. Williams', 'R. Navarro', 'T. Pierre'];
-  function contact(carrier) { var h = h01('ct' + carrier); return { name: PEOPLE[Math.floor(h * PEOPLE.length)], phone: '+1 555 01' + String(10 + Math.floor(h * 89)) }; }
+  function contact(carrier) { var h = h01('ct' + carrier); return { name: PEOPLE[Math.max(0, CT.carrierNames.indexOf(carrier)) % PEOPLE.length], phone: '+1 555 01' + String(10 + Math.floor(h * 89)) }; }
   function slot(t) { var h = 6 + Math.floor(h01('slot' + t.id) * 9); return hm(h) + ' to ' + hm(h + 2); }
   function docsOf(v) {
     var t = v.trip, names = ['Commercial invoice', 'Packing list', 'Certificate of origin', 'Import permit'], c = fact(t.milestones.customs), stuck = v.status === 'at_customs' && c !== null && T - c >= 1;
@@ -183,5 +183,5 @@
   }
   function closeTrip() { $('#sheet').classList.remove('open'); if (mini) { mini.stop(); mini.remove(); mini = null; } }
   S.asked = {}; S.podAsked = {}; S.claimed = {};
-  Object.assign(CT, { openTrip: openTrip, closeTrip: closeTrip, trip: { delivered: delivered, podPill: podPill, askPod: askPod, claim: claim, loadBy: loadBy, askBy: askBy, tellBy: tellBy, cause: cause, lastUpdate: lastUpdate, confirmed: confirmed, docs: docsOf, orders: ordersOf, tonnes: tonnes, volume: volume, freight: freight, ask: ask, askText: askText, fact: fact } });
+  Object.assign(CT, { openTrip: openTrip, closeTrip: closeTrip, trip: { customers: customersOf, contact: contact, delivered: delivered, podPill: podPill, askPod: askPod, claim: claim, loadBy: loadBy, askBy: askBy, tellBy: tellBy, cause: cause, lastUpdate: lastUpdate, confirmed: confirmed, docs: docsOf, orders: ordersOf, tonnes: tonnes, volume: volume, freight: freight, ask: ask, askText: askText, fact: fact } });
 })();

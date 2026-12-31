@@ -615,5 +615,6 @@
   }
 
   CT.views.tower = renderTower; CT.views.trips = renderTrips; CT.views.inventory = renderInventory;
-  CT.live = { tripAct: tripAct, apply: apply, kpi: kpi, decisions: decisions, ranked: ranked, todayKpis: todayKpis, tripIssues: tripIssues, stockIssues: stockIssues, options: options, itemsOf: itemsOf };
+  function targets() { return kpiAll().map(function (k) { return { id: k.id, lab: k.lab, target: k.target, unit: k.unit, better: k.better, on: kcfg.on.indexOf(k.id) >= 0 }; }); }
+  CT.live = { targets: targets, tripAct: tripAct, apply: apply, kpi: kpi, decisions: decisions, ranked: ranked, todayKpis: todayKpis, tripIssues: tripIssues, stockIssues: stockIssues, options: options, itemsOf: itemsOf };
 })();
